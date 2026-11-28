@@ -79,8 +79,8 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     return x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, S3, throat_S, throat_P, o, passage_width
 
 B1, B2 = 30.8335, 63.8852
-Bg = 61.6914
-s, c = 0.7699, 1.0245 
+Bg = 61.7172
+s, c = 0.7643, 1.0245 
 gamma = 30
 R1, dB1 = 0.08, 50
 R2, dB2 = 0.010, 2
