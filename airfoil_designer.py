@@ -52,6 +52,10 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
         if n > 100:
             raise RuntimeError("Failed to converge on uncovered turning in less than 100 iterations.")
 
+    # Fine suction surface
+    x_S = np.linspace(S1[0], S5[0], 200)
+    y_S = cubic_S(x_S)
+
     # Leading edge radius
     phi_LE = np.linspace(B1 + 0.5 * dB1 - np.pi, B1 - 0.5 * dB1, 50)
     x_LE = R1 * (1 - np.cos(phi_LE))
@@ -68,21 +72,24 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     o_act = width(x_t)
 
     # Passage width
-    x_f = np.linspace(S1[0], S5[0], 2000)
+    x_f = np.linspace(S1[0], S5[0], 1000)
     d = np.hypot(x_P[:, None] - x_f[None, :], y_P[:, None] + s - cubic_S(x_f)[None, :])
     passage_width = d.min(axis=1)
 
     return x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, S3, throat_S, throat_P, o, passage_width
 
-B1, B2 = 63.1207, 74.1048
-Bg = 72.796
-s, c = 1.0035, 1.90741
-gamma = 20
-R1, dB1 = 0.05, 15
-R2, dB2 = 0.015, 8
-pts = {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062]} # "P3": [1.5, 0.5],  
+B1, B2 = 30.8335, 63.8852
+Bg = 61.6914
+s, c = 0.7699, 1.0245 
+gamma = 30
+R1, dB1 = 0.08, 50
+R2, dB2 = 0.010, 2
+pts = {}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062]} # "P3": [1.5, 0.5],  
 
 x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, S3, throat_S, throat_P, o, passage_width = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
+
+keys = ["x_S", "y_S", "x_P", "y_P", "x_LE", "y_LE", "x_TE", "y_TE"]
+geom = dict(zip(keys, (x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE)))
     
 fig, (ax1, ax2) = plt.subplots(1, 2)
 fig.subplots_adjust(left=0.25)
@@ -118,11 +125,14 @@ def update(text=None):
     
     try:
         x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, S3, throat_S, throat_P, o, passage_width = airfoil(**vals, **pts)
+        geom.update(zip(keys, (x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE)))
     except ValueError:
         ax1.set_title("Invalid: points out of order") 
         fig.canvas.draw_idle()
+        return
     except RuntimeError:
         ax1.set_title("Invalid: failed to converge on uncovered turning")
+        fig.canvas.draw_idle()
         return
 
     s = vals["s"]
@@ -158,8 +168,6 @@ def on_press(event):
             return
 
 def on_move(event):
-    global last_update
-
     if dragging is None or event.inaxes is not ax1:
         return
     
@@ -205,8 +213,17 @@ def save_inputs(event):
     ax1.set_title(f"Design saved to {name}")
     fig.canvas.draw_idle()
 
-
-
+def save_profile(event):
+    g = geom
+    x = np.concatenate((g["x_LE"][::-1], g["x_P"], g["x_TE"], g["x_S"][::-1]))
+    y = np.concatenate((g["y_LE"][::-1], g["y_P"], g["y_TE"], g["y_S"][::-1]))
+    profile = np.column_stack((x, y)) * 25.4 # Convert to mm
+    name = f"blade_profile_{datetime.now():%Y%m%d_%H%M%S}.txt"
+    np.savetxt(name, profile, fmt="%.6f")
+    
+    ax1.set_title(f"Profile saved to {name}")
+    fig.canvas.draw_idle()
+    
 
 inputs = {"B1": ("Inlet angle [deg]    ", B1),
           "B2": ("Exit angle [deg]    ", B2),
@@ -241,6 +258,9 @@ for n, (name, (x, y)) in enumerate(pts.items()):
 
 save_button = Button(fig.add_axes([0.1, 0.05, 0.04, 0.04]), "Save")
 save_button.on_clicked(save_inputs)
+
+profile_button = Button(fig.add_axes([0.15, 0.05, 0.04, 0.04]), "Profile")
+profile_button.on_clicked(save_profile)
 
 fig.canvas.mpl_connect("button_press_event", on_press)
 fig.canvas.mpl_connect("motion_notify_event", on_move)
