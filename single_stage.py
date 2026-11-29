@@ -22,7 +22,7 @@ OUTPUT_NAMES = [
     "h2_geom", "h3_geom",
     "r_hub2", "r_tip2",
     "r_hub3", "r_tip3",
-    "A1", "AN2_1", "AN2_2", "AN2_3", "sc_op_s", "sc_opt_r", "psi", "sol"
+    "A1", "AN2_1", "AN2_2", "AN2_3", "sc_op_s", "sc_opt_r", "psi", "lambda_s","lambda_r","sol"
 ]
 
 # Blade geometry NOT supplied by the caller is derived from these ratios (preliminary design values)
@@ -76,8 +76,22 @@ def sc_opt_func(angle_in, angle_out):
     sc_opt = sc_0 + (sc_1 - sc_0)*abs(xi)*xi # Optimum sc_ratio given blade inlet and exit angles
     return sc_opt
 
+def zweifel_func(angle_in, angle_out, s_c):
+    # This function computes the zweifel loading coefficient for blades based on inputted parameters
+    
+    # Computes angles as properly defined for the correlation
+    alpha1 = 90 - abs(angle_in)
+    alpha2 = 90 - abs(angle_out)
+
+    cot_alphaM = 0.5 * (1/np.tan(np.radians(alpha2)) - 1/np.tan(np.radians(alpha1))) # Blade mean flow angle cotangent
+    alphaM = np.arctan(1/cot_alphaM) # Mean flow angle in radians
+
+    zweifel_coeff = 2*(np.sin(np.radians(alpha2))**2) * (1/np.tan(np.radians(alpha1)) + 1/np.tan(np.radians(alpha2))) * (s_c) / np.sin(alphaM)
+
+    return zweifel_coeff
+
 def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
-              mdot, r_mean, geom, loss_select):
+              mdot_total,mdot_total_r, r_mean, geom, loss_select):
     """
     One full pass of the stage for a given assumed efficiency n_th.
     Contains the INNER loop (stator exit pressure P2 with KO stator losses).
@@ -132,10 +146,12 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     sc_opt_1 = sc_opt_func(0,alpha2) # Optimum stator blade pitch / chord ratio
     geom_s = geom
     geom_s["s_over_c"] = sc_opt_1
+    lambda_s = zweifel_func(0,alpha2,sc_opt_1) # Zweifel loading coefficient for stator
 
     sc_opt_2 = sc_opt_func(beta2,beta3) # Optimum rotor blade pitch / chord ratio
     geom_r = geom
     geom_r["s_over_c"] = sc_opt_2
+    lambda_r = zweifel_func(beta2,beta3,sc_opt_2) # Zweifel loading coefficient for rotor
 
     # ---------------- INNER LOOP: stator exit pressure P2 with KO losses ----------------
     P2 = (P1 + P3)/2  # initial guess
@@ -143,15 +159,24 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     for _ in range(MAX_ITER): # Inner loop to converge P2 based on KO stator losses
         rho2 = PropsSI('D', 'T', T2, 'P', P2, fld) # Density at stator exit
         mu2 = PropsSI('V', 'T', T2, 'P', P2, fld) # Viscosity at stator exit
-        A2 = mdot / (rho2 * V2x) # Annular flow area at stator exit
+        A2 = mdot_total_r / (rho2 * V2x) # Annular flow area at stator exit
 
         # Stator blade sizing
-        residual2 = lambda x: blade_dim_func(x,r_mean) - A2
-        sol = root_scalar(residual2,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
-        h2 = 2*sol.root
-        
-        r_tip2 = r_mean + h2/2
-        r_hub2 = r_mean - h2/2
+        #residual2 = lambda x: blade_dim_func(x,r_mean) - A2
+        #sol = root_scalar(residual2,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
+        #h2 = 2*sol.root
+
+        #r_tip2 = r_mean + h2/2
+        #r_hub2 = r_mean - h2/2
+
+        #h2 = ((A2 + np.pi*r_mean**2)/np.pi)**0.5 - r_mean
+        #r_hub2 = r_mean
+        #r_tip2 = r_mean + h2
+
+        r_tip2 = r_mean
+        h2 = r_mean - ((np.pi*r_tip2**2 - A2)/np.pi)**0.5
+        r_hub2 = r_tip2 - h2
+
         T1 = T01 - V1**2 / (2 * Cp1) # Static temperature at stator inlet, K
 
         P02_guess = P2 * (T02 / T2) ** g # Stagnation pressure at stator exit (guess)
@@ -177,7 +202,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
 
     rho3 = PropsSI('D', 'T', T3, 'P', P3, fld)
     mu3 = PropsSI('V', 'T', T3, 'P', P3, fld)
-    A3 = mdot / (rho3 * V3x)
+    A3 = mdot_total/ (rho3 * V3x)
 
     # Rotor blade sizing
     residual3 = lambda x: blade_dim_func(x,r_mean) - A3
@@ -207,11 +232,12 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
                 A2=A2, A3=A3, h2=h2, h3=h3, Y_s=Y_s, Y_r=Y_r,
                 alpha2=alpha2, beta2=beta2, beta3=beta3,
                 M2=M2, M2R=M2R, M3=M3, M3R=M3R, T02=T02, alpha3=alpha3,
-                P02R=P02R, T02R=T02R, P03R=P03R, T03R=T03R, Y_s_all=Y_s_all, Y_r_all=Y_r_all,sc_opt_s=sc_opt_1,sc_opt_r=sc_opt_2,psi=psi)
+                P02R=P02R, T02R=T02R, P03R=P03R, T03R=T03R, Y_s_all=Y_s_all, Y_r_all=Y_r_all,sc_opt_s=sc_opt_1,sc_opt_r=sc_opt_2,psi=psi,
+                lambda_s=lambda_s,lambda_r=lambda_r)
 
 # Function to calculate the exit flow conditions of a single-stage turbine using the Kacker-Okapuu loss model
 
-def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool, reac, r_mean, U,
+def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac, r_mean, U,
                          geom=None, loss_select=None, phi=None, M_inlet = 0.25, debug=False, AN2_max=AN2_MAX_DEFAULT):
     """
     Calculate the exit flow conditions of a single-stage turbine using the Kacker-Okapuu loss model.
@@ -250,7 +276,10 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool, reac, r_mean, U,
     Cp1 = PropsSI('C', 'T', T01, 'P', P01, fld) # Specific heat at constant pressure (J/(kg*K))
     gamma = Cp1 / (Cp1 - R) # Ratio of specific heats
 
-    mdot_total = mdot_core - mdot_cool
+    mdot_cool = mdot_cool_s + mdot_cool_r # Total cooling mdot, kg/s
+    mdot_total_s = mdot_core - mdot_cool # Total core mdot entering stator, kg/s
+    mdot_total_r = mdot_total_s + mdot_cool_s # Total core mdot entering rotor, kg/s
+    mdot_total = mdot_cool + mdot_core # Total engine mdot, kg/s
 
     # Inlet conditions
     if phi is not None:
@@ -268,7 +297,7 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool, reac, r_mean, U,
     Cp3 = PropsSI('C', 'T', T3s, 'P', P3, fld)
 
     args = (T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
-            mdot_total, r_mean, geom, loss_select) # Aruments for _evaluate
+            mdot_total, mdot_total_r, r_mean, geom, loss_select) # Aruments for _evaluate
 
     def err(n): # Evaluate the relative error in exit static pressure for a given assumed efficiency n_th
         try:
@@ -306,7 +335,7 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool, reac, r_mean, U,
 
     # ---------------- AN^2 structural constraint at stations 1, 2 and 3 ----------------
     rho1 = PropsSI('D', 'T', T1, 'P', P1, fld)       # stator inlet static density
-    A1 = mdot_total / (rho1 * V1)                    # stator inlet annulus area
+    A1 = mdot_total_s / (rho1 * V1)                    # stator inlet annulus area
     A2, A3 = sol['A2'], sol['A3']                    # stator exit / rotor exit annulus areas
     h2, h3 = sol['h2'], sol['h3']                    # stator / rotor blade heights
     
@@ -341,4 +370,5 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool, reac, r_mean, U,
             sol['Y_s'], sol['Y_r'], sol['alpha2'], sol['beta2'], sol['beta3'],
             sol['M2'], sol['M2R'], sol['M3'], sol['M3R'],
             sol['P2'], sol['T2'], sol['T3'], sol['P02'], sol['T02'], sol['alpha3'],
-            N_rpm, h2, h3, r_hub2, r_tip2, r_hub3, r_tip3, A1, AN2_1, AN2_2, AN2_3, sol['sc_opt_s'], sol['sc_opt_r'], sol['psi'], sol)
+            N_rpm, h2, h3, r_hub2, r_tip2, r_hub3, r_tip3, A1, AN2_1, AN2_2, AN2_3, sol['sc_opt_s'], sol['sc_opt_r'], sol['psi'], 
+            sol['lambda_s'],sol['lambda_r'], sol)

@@ -17,7 +17,8 @@ import matplotlib.pyplot as plt
 
 # Boundaries
 mdot_core = 30 # Core engine mdot, kg/s
-mdot_cool = 0 # No cooling flow rate in initial analysis, kg/s
+mdot_cool_s = 1.819 # Cooling mdot for stator, kg/s
+mdot_cool_r = 1.355 # Cooling mdot for rotor, kg/s
 P01 = 20*(10**5) # Inlet stag. pressure, Pa
 T01 = 1850 # Inlet stag. temperature, K
 r_mean = 0.275 # Arbritaraily chosen value (will change this to approach more reasonable design)
@@ -53,7 +54,7 @@ output_names = [
     "h2_geom", "h3_geom",
     "r_hub2", "r_tip2",
     "r_hub3", "r_tip3",
-    "A1", "AN2_1", "AN2_2", "AN2_3", "sc_opt_s", "sc_opt_r", "psi"
+    "A1", "AN2_1", "AN2_2", "AN2_3", "sc_opt_s", "sc_opt_r", "psi", "lambda_s","lambda_r"
 ]
 
 # Preallocate storage
@@ -70,7 +71,7 @@ for k, (reac, phi) in enumerate(design_points):
 
     output = single_stage_turbine(
         T01, P01, P01/PR,
-        mdot_core, mdot_cool,
+        mdot_core, mdot_cool_s, mdot_cool_r,
         reac, r_mean, U_target,
         geom=DEFAULT_GEOM,
         loss_select=DEFAULT_LOSSES,
@@ -172,7 +173,7 @@ best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])]
 # Recover the selected design
 best_output = single_stage_turbine(
     T01, P01, P01/PR,
-    mdot_core, mdot_cool,
+    mdot_core, mdot_cool_s, mdot_cool_r,
     design_points[best_idx, 0], r_mean, U_target,
     geom=DEFAULT_GEOM,
     loss_select=DEFAULT_LOSSES,
@@ -183,9 +184,11 @@ best_output = single_stage_turbine(
 
 best = dict(zip(output_names, best_output[:-1]))
 sol = best_output[-1]
-sc_opt_s = best_output[-4]
-sc_opt_r = best_output[-3]
-psi = best_output[-2]
+sc_opt_s = best_output[-6]
+sc_opt_r = best_output[-5]
+psi = best_output[-4]
+lambda_s = best_output[-3]
+lambda_r = best_output[-2]
 
 if not sol:
     raise ValueError("Selected design could not be recomputed.")
@@ -429,7 +432,8 @@ blade_rows = [
 # 7. Create stage results
 # ---------------------------------------------------------
 
-mdot_stage = mdot_core - mdot_cool
+mdot_stator = mdot_core - mdot_cool_r - mdot_cool_s
+mdot_rotor = mdot_stator + mdot_cool_s
 
 U_tip = U_target * rt3 / r_mean
 
@@ -439,16 +443,20 @@ stage_rows = [
     ["REACTION", "-", fmt(reaction)],
     ["PHI", "-", fmt(phi)],
     ["PSI", "-", fmt(psi)],
+    ["ZWEIFEL LOADING, STATOR", "-", fmt(lambda_s)],
+    ["ZWEIFEL LOADING, ROTOR", "-", fmt(lambda_r)],
 
     ["U", "M/S", fmt(U_target)],
     ["U TIP", "M/S", fmt(U_tip)],
 
     ["DH0", "J/KG", fmt(W)],
-    ["POWER", "KW", fmt(mdot_stage*W/1000)],
+    ["POWER", "KW", fmt(mdot_rotor*W/1000)],
 
     ["MDOT CORE", "KG/S", fmt(mdot_core)],
-    ["MDOT COOL", "KG/S", fmt(mdot_cool)],
-    ["MDOT STAGE", "KG/S", fmt(mdot_stage)],
+    ["MDOT COOL, STATOR", "KG/S", fmt(mdot_cool_s)],
+    ["MDOT COOL, ROTOR", "KG/S", fmt(mdot_cool_r)],
+    ["MDOT STATOR", "KG/S", fmt(mdot_stator)],
+    ["MDOT ROTOR", "KG/S", fmt(mdot_rotor)],
 
     ["T01", "K", fmt(T01)],
     ["P01", "PA", fmt(P01)],
