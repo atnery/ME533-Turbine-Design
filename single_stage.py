@@ -162,20 +162,20 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
         A2 = mdot_total_r / (rho2 * V2x) # Annular flow area at stator exit
 
         # Stator blade sizing
-        #residual2 = lambda x: blade_dim_func(x,r_mean) - A2
-        #sol = root_scalar(residual2,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
-        #h2 = 2*sol.root
+        residual2 = lambda x: blade_dim_func(x,r_mean) - A2
+        sol = root_scalar(residual2,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
+        h2 = 2*sol.root
 
-        #r_tip2 = r_mean + h2/2
-        #r_hub2 = r_mean - h2/2
+        r_tip2 = r_mean + h2/2
+        r_hub2 = r_mean - h2/2
 
         #h2 = ((A2 + np.pi*r_mean**2)/np.pi)**0.5 - r_mean
         #r_hub2 = r_mean
         #r_tip2 = r_mean + h2
 
-        r_tip2 = r_mean
-        h2 = r_mean - ((np.pi*r_tip2**2 - A2)/np.pi)**0.5
-        r_hub2 = r_tip2 - h2
+        #r_tip2 = r_mean
+        #h2 = r_mean - ((np.pi*r_tip2**2 - A2)/np.pi)**0.5
+        #r_hub2 = r_tip2 - h2
 
         T1 = T01 - V1**2 / (2 * Cp1) # Static temperature at stator inlet, K
 
