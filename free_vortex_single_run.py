@@ -1,0 +1,126 @@
+import numpy as np
+
+CSV_FILE = "best_single_stage_turbine_design.csv"
+OUT_FILE = "free_vortex_hub_mid_tip.csv"
+IN = 0.0254  # in to m
+
+# Read meanline CSV
+station = {}
+blade = {}
+section = ""
+f = open(CSV_FILE)
+for line in f:
+    parts = line.strip().split(",")
+    if len(parts) < 2:
+        continue
+    if parts[0] == "STATION RESULTS" or parts[0] == "BLADE ROW RESULTS" or parts[0] == "STAGE RESULTS":
+        section = parts[0]
+        continue
+    label = parts[0].strip()
+    vals = []
+    for p in parts[2:]:
+        if p == "":
+            vals.append(None)
+        else:
+            vals.append(float(p))
+    if section == "STATION RESULTS":
+        station[label] = vals
+    elif section == "BLADE ROW RESULTS":
+        blade[label] = vals
+f.close()
+
+r_mean = station["D MEAN"][0] / 2 * IN
+omega = blade["RPM"][1] * 2 * np.pi / 60
+names = ["hub", "mid", "tip"]
+
+# Free vortex at each station: r*Ct = const, Cx, T0, P0 uniform
+results = []
+for k in range(3):
+    T0 = station["T0"][k]
+    T_m = station["T"][k]
+    P0 = station["P0"][k]
+    P_m = station["P"][k]
+    C_m = station["C"][k]
+    Cx = station["CX"][k]
+    Ct_m = station["CTHETA"][k]
+
+    if T0 - T_m <= 0:
+        raise ValueError("T0 <= T at station " + str(k + 1))
+    g = np.log(P0 / P_m) / np.log(T0 / T_m)  # gamma/(gamma-1)
+    gamma = g / (g - 1)
+    cp = C_m**2 / (2 * (T0 - T_m))
+    R = P_m / (station["RHO"][k] * T_m)
+
+    if station["D HUB"][k] is None:
+        # Station 1 radii
+        h = station["AREA"][k] * IN**2 / (2 * np.pi * r_mean) 
+        r_hub = r_mean - h / 2
+        r_tip = r_mean + h / 2
+    else:
+        r_hub = station["D HUB"][k] / 2 * IN
+        r_tip = station["D TIP"][k] / 2 * IN
+    radii = [r_hub, r_mean, r_tip]
+
+    if k == 0:
+        w = 0.0  # stator inlet: no blade speed
+    else:
+        w = omega  # rotor inlet (2) and exit (3) seen in the rotor frame
+
+    for j in range(3):
+        r = radii[j]
+        Ct = Ct_m * r_mean / r
+        C = np.sqrt(Cx**2 + Ct**2)
+        alpha = np.degrees(np.arctan(Ct / Cx))
+        U = w * r
+        Wt = Ct - U
+        W = np.sqrt(Cx**2 + Wt**2)
+        beta = np.degrees(np.arctan(Wt / Cx))
+        T = T0 - C**2 / (2 * cp)
+
+        if T <= 0:
+            raise ValueError("Negative static temperature at station " + str(k + 1) + " " + names[j])
+        
+        P = P0 * (T / T0) ** (gamma / (gamma - 1))
+        a = np.sqrt(gamma * R * T)
+        M = C / a
+        Mrel = W / a
+        results.append([k + 1, names[j], r, U, Cx, Ct, C, alpha, Wt, W, beta, T, P, M, Mrel])
+
+# Rotor work and reaction checks at hub, mid, tip
+U2 = []
+Ct2 = []
+Ct3 = []
+for row in results:
+    if row[0] == 2:
+        U2.append(row[3])
+        Ct2.append(row[5])
+    if row[0] == 3:
+        Ct3.append(row[5])
+
+# Print
+header = ["ST", "SPAN", "r[m]", "U", "Cx", "Ct", "C", "alpha", "Wt", "W", "beta", "T[K]", "P[kPa]", "M", "Mrel"]
+print("%3s %4s %7s %7s %7s %8s %7s %7s %8s %7s %7s %7s %8s %6s %6s" % tuple(header))
+for row in results:
+    print("%3d %4s %7.4f %7.1f %7.1f %8.1f %7.1f %7.2f %8.1f %7.1f %7.2f %7.1f %8.1f %6.3f %6.3f" % (
+        row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9],
+        row[10], row[11], row[12] / 1000, row[13], row[14]))
+
+print("\nRotor (inlet beta2 -> exit beta3) by span")
+for j in range(3):
+    b2 = results[3 + j][10]
+    b3 = results[6 + j][10]
+    work = omega * (results[3 + j][2] * Ct2[j] - results[6 + j][2] * Ct3[j])
+    print("%4s  beta2 = %6.2f  beta3 = %7.2f  turning = %6.2f deg  work = %6.1f kJ/kg" % (
+        names[j], b2, b3, abs(b2 - b3), work / 1000))
+
+# Write output CSV
+f = open(OUT_FILE, "w")
+f.write("STATION,SPAN,R [M],U [M/S],CX [M/S],CTHETA [M/S],C [M/S],ALPHA [DEG],WTHETA [M/S],W [M/S],"
+        "BETA [DEG],T [K],P [PA],MACH,MREL\n")
+for row in results:
+    line = str(row[0]) + "," + row[1]
+    for v in row[2:]:
+        line = line + "," + str(round(v, 5))
+    f.write(line + "\n")
+f.close()
+print("\nWrote " + OUT_FILE)
