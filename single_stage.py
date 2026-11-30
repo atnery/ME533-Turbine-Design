@@ -26,14 +26,24 @@ OUTPUT_NAMES = [
 ]
 
 # Blade geometry NOT supplied by the caller is derived from these ratios (preliminary design values)
-DEFAULT_GEOM = dict(
+DEFAULT_GEOM_STATOR = dict(
     h_over_c=1.5,           # blade height / chord
     tmax_over_c=0.20,       # max thickness / chord
     ax_over_c=0.80,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
     shrouded=True,         # rotor shroud
     s_over_c=0.80,          # pitch / chord (used by the Aungier profile-loss fits)  <-- placeholder, set yours
-    te_over_o=0.05,         # trailing-edge thickness / throat opening (t/o), valid 0-0.4  <-- placeholder, set yours
+    te_over_o=0.0895,         
+)
+
+DEFAULT_GEOM_ROTOR = dict(
+    h_over_c=1.5,           # blade height / chord
+    tmax_over_c=0.238,       # max thickness / chord
+    ax_over_c=0.836,         # axial chord / chord
+    clearance_over_h=0.015, # rotor tip clearance / blade height
+    shrouded=True,         # rotor shroud
+    s_over_c=0.80,          # pitch / chord (used by the Aungier profile-loss fits)  <-- placeholder, set yours
+    te_over_o=0.06,         # trailing-edge thickness / throat opening (t/o), valid 0-0.4  <-- placeholder, set your
 )
 
 # NOTE: ko_losses now computes fHub itself, and its 'E' input is the row work dh0 [J/kg] (used for the unshrouded
@@ -91,7 +101,7 @@ def zweifel_func(angle_in, angle_out, s_c):
     return zweifel_coeff
 
 def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
-              mdot_total,mdot_total_r, r_mean, geom, loss_select):
+              mdot_total,mdot_total_r, r_mean, geom_s, geom_r, loss_select):
     """
     One full pass of the stage for a given assumed efficiency n_th.
     Contains the INNER loop (stator exit pressure P2 with KO stator losses).
@@ -100,7 +110,8 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
 
     g = gamma / (gamma - 1) # Compute g, common exponent for isentropic relations
     Cp_avg = (Cp1 + Cp3) / 2 # Average specific heat for the stage
-    V2x = V3x = V1 # Constant axial velocity across blade rows
+    V2x = V1 # Constant axial velocity across stator
+    V3x = V2x*1.25 # Accelerated flow across rotor so increase in velocity by 10%
     W2x = V2x 
     T02 = T01 # Adiabatic stator exit total temperature (K)
 
@@ -144,12 +155,10 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     T2 = T3 + reac * W / Cp_avg # Update T2 based on the converged T3
 
     sc_opt_1 = sc_opt_func(0,alpha2) # Optimum stator blade pitch / chord ratio
-    geom_s = geom
     geom_s["s_over_c"] = sc_opt_1
     lambda_s = zweifel_func(0,alpha2,sc_opt_1) # Zweifel loading coefficient for stator
 
     sc_opt_2 = sc_opt_func(beta2,beta3) # Optimum rotor blade pitch / chord ratio
-    geom_r = geom
     geom_r["s_over_c"] = sc_opt_2
     lambda_r = zweifel_func(beta2,beta3,sc_opt_2) # Zweifel loading coefficient for rotor
 
@@ -212,6 +221,10 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     r_tip3 = r_mean + h3/2
     r_hub3 = r_mean - h3/2
 
+   # h3 = ((A3 + np.pi*r_mean**2)/np.pi)**0.5 - r_mean
+    #r_hub3 = r_mean
+   # r_tip3 = r_mean + h3
+
     # KO angle convention: inlet CCW+, exit CW+ -> rotor exit relative angle enters with flipped sign
     Y_r_all = _ko_Y('rotor', W2, beta2, W3, -beta3, P02R, P2, P03R_guess, P3,
                     T2, T3, rho3, mu3, h3, r_tip3, r_hub3, gamma, R, geom_r, W, loss_select)   # dh0 = rotor work = stage work W
@@ -238,7 +251,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
 # Function to calculate the exit flow conditions of a single-stage turbine using the Kacker-Okapuu loss model
 
 def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac, r_mean, U,
-                         geom=None, loss_select=None, phi=None, M_inlet = 0.25, debug=False, AN2_max=AN2_MAX_DEFAULT):
+                         geom_s=None, geom_r=None,loss_select=None, phi=None, M_inlet = 0.20, debug=False, AN2_max=AN2_MAX_DEFAULT):
     """
     Calculate the exit flow conditions of a single-stage turbine using the Kacker-Okapuu loss model.
 
@@ -267,7 +280,8 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
     If either loop fails to converge within 100 iterations, or AN2 > AN2_max at any station, every numeric entry is NaN and sol is {}.
     """
     nan_out = (np.nan,) * (len(OUTPUT_NAMES) - 1) + ({},)
-    geom = {**DEFAULT_GEOM, **(geom or {})}
+    geom_s = {**DEFAULT_GEOM_STATOR, **(geom_s or {})}
+    geom_r = {**DEFAULT_GEOM_ROTOR, **(geom_r or {})}
     loss_select = DEFAULT_LOSSES if loss_select is None else loss_select
 
     # Inlet fluid properties and definitions
@@ -297,7 +311,7 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
     Cp3 = PropsSI('C', 'T', T3s, 'P', P3, fld)
 
     args = (T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
-            mdot_total, mdot_total_r, r_mean, geom, loss_select) # Aruments for _evaluate
+            mdot_total, mdot_total_r, r_mean, geom_s, geom_r, loss_select) # Aruments for _evaluate
 
     def err(n): # Evaluate the relative error in exit static pressure for a given assumed efficiency n_th
         try:

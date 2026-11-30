@@ -10,7 +10,7 @@
 ### Imports
 
 import numpy as np
-from single_stage import single_stage_turbine, DEFAULT_GEOM, DEFAULT_LOSSES, AN2_MAX_DEFAULT
+from single_stage import single_stage_turbine, DEFAULT_GEOM_STATOR, DEFAULT_GEOM_ROTOR, DEFAULT_LOSSES, AN2_MAX_DEFAULT
 import matplotlib.pyplot as plt
 
 ### Chosen Design Point & Boundary Conditions
@@ -73,7 +73,8 @@ for k, (reac, phi) in enumerate(design_points):
         T01, P01, P01/PR,
         mdot_core, mdot_cool_s, mdot_cool_r,
         reac, r_mean, U_target,
-        geom=DEFAULT_GEOM,
+        geom_s=DEFAULT_GEOM_STATOR,
+        geom_r=DEFAULT_GEOM_ROTOR,
         loss_select=DEFAULT_LOSSES,
         phi=phi,
         debug=False,
@@ -159,7 +160,7 @@ import csv
 from CoolProp.CoolProp import PropsSI
 
 # ---------------------------------------------------------
-# 1. Identify the highest-efficiency feasible design
+# 1. Identify the feasible design closest to the target reaction and flow coefficient
 # ---------------------------------------------------------
 
 valid = np.isfinite(results_dict["eta_tt"])
@@ -168,14 +169,18 @@ if not np.any(valid):
     raise ValueError("No feasible turbine designs found.")
 
 valid_indices = np.where(valid)[0]
-best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])]
+target_point = np.array([0.54, 0.74])
+distances = np.linalg.norm(design_points[valid] - target_point, axis=1)
+# best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])]
+best_idx = valid_indices[np.argmin(distances)]
 
 # Recover the selected design
 best_output = single_stage_turbine(
     T01, P01, P01/PR,
     mdot_core, mdot_cool_s, mdot_cool_r,
     design_points[best_idx, 0], r_mean, U_target,
-    geom=DEFAULT_GEOM,
+    geom_s=DEFAULT_GEOM_STATOR,
+    geom_r=DEFAULT_GEOM_ROTOR,
     loss_select=DEFAULT_LOSSES,
     phi=design_points[best_idx, 1],
     debug=True,
@@ -221,10 +226,11 @@ M_TO_IN = 39.3700787
 M2_TO_IN2 = M_TO_IN**2
 
 # Blade geometry
-geom = DEFAULT_GEOM
+geom_s = DEFAULT_GEOM_STATOR
+geom_r = DEFAULT_GEOM_ROTOR
 
-chord_s = h2 / geom["h_over_c"]
-chord_r = h3 / geom["h_over_c"]
+chord_s = h2 / geom_s["h_over_c"]
+chord_r = h3 / geom_r["h_over_c"]
 
 # ---------------------------------------------------------
 # 3. Calculate station properties
@@ -256,8 +262,8 @@ V3 = best["M3"] * a[2]
 
 V = [V1, V2, V3]
 
-# Axial velocity (constant through the stage)
-Vx = [V1, V1, V1]
+# Axial velocity (varies through stage)
+Vx = [V1, V2*np.cos(np.radians(best["alpha2"])), V3*np.cos(np.radians(best["alpha3"]))]
 
 # Tangential velocity
 Vtheta = [
@@ -387,8 +393,8 @@ blade_rows = [
 
     ["CHORD", "IN", fmt(chord_s*M_TO_IN), fmt(chord_r*M_TO_IN)],
     ["AX CHORD", "IN",
-     fmt(chord_s*geom["ax_over_c"]*M_TO_IN),
-     fmt(chord_r*geom["ax_over_c"]*M_TO_IN)],
+     fmt(chord_s*geom_s["ax_over_c"]*M_TO_IN),
+     fmt(chord_r*geom_r["ax_over_c"]*M_TO_IN)],
 
     ["PITCH", "IN",
      fmt(chord_s*sc_opt_s*M_TO_IN),
@@ -400,11 +406,12 @@ blade_rows = [
     ["BLADES", "-", fmt(BLADES[0]), fmt(BLADES[1])],
 
     ["TMAX", "IN",
-     fmt(chord_s*geom["tmax_over_c"]*M_TO_IN),
-     fmt(chord_r*geom["tmax_over_c"]*M_TO_IN)],
+     fmt(chord_s*geom_s["tmax_over_c"]*M_TO_IN),
+     fmt(chord_r*geom_r["tmax_over_c"]*M_TO_IN)],
 
     ["TIP CLR", "IN", "",
-     fmt(geom["clearance_over_h"]*h3*M_TO_IN)],
+     fmt(geom_r["clearance_over_h"]*h3*M_TO_IN)],
+
 
     ["ANG IN", "DEG", "0", fmt(best["beta2"])],
     ["ANG OUT", "DEG", fmt(best["alpha2"]), fmt(-best["beta3"])],
