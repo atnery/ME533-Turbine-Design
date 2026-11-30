@@ -67,30 +67,41 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     y_TE = R2 * np.sin(phi_TE)
 
     # Throat location and width
-    throat_S = (x_t, cubic_S(x_t))
-    throat_P = (P4[0], P4[1] + s)      
+    t_S = (x_t, cubic_S(x_t))
+    t_P = (P4[0], P4[1] + s)      
     o_act = width(x_t)
 
     # Passage width
-    x_f = np.linspace(S1[0], S5[0], 1000)
-    d = np.hypot(x_P[:, None] - x_f[None, :], y_P[:, None] + s - cubic_S(x_f)[None, :])
-    passage_width = d.min(axis=1)
+    d = np.hypot(x_P[:,None] - x_S[None,:], y_P[:,None] + s - y_S[None, :])
+    p_width = d.min(axis=1)
 
-    return x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, S3, throat_S, throat_P, o, passage_width
+    # Geometric ratios
+    thickness = np.hypot(x_S[:,None] - x_P[None,:], y_S[:,None] - y_P[None,:]).min(axis=1)
+    t_max = thickness.max()
+    t_c = t_max / c
+    ax_c = bz / c
+    t_o = 2 * R2 / o_act
 
-B1, B2 = 30.8335, 63.8852
-Bg = 61.7172
-s, c = 0.7643, 1.0245 
+    # Output dicts
+    profile = {"x_S": x_S, "y_S": y_S, "x_P": x_P, "y_P": y_P, "x_LE": x_LE, "y_LE": y_LE, "x_TE": x_TE, "y_TE": y_TE, "t_S": t_S, "t_P": t_P}
+    params = {"p_width": p_width, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
+
+    return profile, params
+
+
+B1, B2 = 30, 60
+Bg = 58
+s, c = 0.75, 1 
 gamma = 30
 R1, dB1 = 0.08, 50
 R2, dB2 = 0.010, 2
 pts = {}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062]} # "P3": [1.5, 0.5],  
 
-x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, S3, throat_S, throat_P, o, passage_width = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
+profile, params = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
 
-keys = ["x_S", "y_S", "x_P", "y_P", "x_LE", "y_LE", "x_TE", "y_TE"]
-geom = dict(zip(keys, (x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE)))
-    
+x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, t_S, t_P = [profile[k] for k in ["x_S", "y_S", "x_P", "y_P", "x_LE", "y_LE", "x_TE", "y_TE", "t_S", "t_P"]]
+p_width, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["p_width", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
+
 fig, (ax1, ax2) = plt.subplots(1, 2)
 fig.subplots_adjust(left=0.25)
 
@@ -98,7 +109,7 @@ lines = [ax1.plot(x_S, y_S, "tab:blue")[0], ax1.plot(x_S, y_S + s, "tab:blue")[0
          ax1.plot(x_P, y_P, "tab:red")[0], ax1.plot(x_P, y_P + s, "tab:red")[0],
          ax1.plot(x_LE, y_LE, "tab:purple")[0], ax1.plot(x_LE, y_LE + s, "tab:purple")[0],
          ax1.plot(x_TE, y_TE, "tab:purple")[0], ax1.plot(x_TE, y_TE + s, "tab:purple")[0],
-         ax1.plot([throat_S[0], throat_P[0]], [throat_S[1], throat_P[1]], "tab:green", linestyle="--")[0]]
+         ax1.plot([t_S[0], t_P[0]], [t_S[1], t_P[1]], "tab:green", linestyle="--")[0]]
 markers = {n: ax1.plot(*p, "ko", ms=7, picker=True)[0] for n, p in pts.items()}
 labels = {n: ax1.annotate(n, p, xytext=(5, 5), textcoords="offset points") for n, p in pts.items()}
 ax1.set_aspect("equal")
@@ -107,7 +118,7 @@ ax1.set_title("Blade airfoil")
 ax1.set_xlabel("Axial coordinate [in]")
 ax1.set_ylabel("Tangential coordinate [in]")
 
-width_line = ax2.plot(x_P, passage_width)
+p_width_line = ax2.plot(x_P, p_width)
 ax2.set_title("Passage width")
 ax2.set_xlabel("Axial coordinate [in]")
 ax2.set_ylabel("Passage width [in]")
@@ -124,8 +135,7 @@ def update(text=None):
         return
     
     try:
-        x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, S3, throat_S, throat_P, o, passage_width = airfoil(**vals, **pts)
-        geom.update(zip(keys, (x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE)))
+        new_profile, new_params = airfoil(**vals, **pts)
     except ValueError:
         ax1.set_title("Invalid: points out of order") 
         fig.canvas.draw_idle()
@@ -135,24 +145,33 @@ def update(text=None):
         fig.canvas.draw_idle()
         return
 
+    profile.update(new_profile)
+    params.update(new_params)
+
     s = vals["s"]
-    lines[0].set_data(x_S, y_S)
-    lines[1].set_data(x_S, y_S + s)
-    lines[2].set_data(x_P, y_P)
-    lines[3].set_data(x_P, y_P + s)
-    lines[4].set_data(x_LE, y_LE)
-    lines[5].set_data(x_LE, y_LE + s)
-    lines[6].set_data(x_TE, y_TE)
-    lines[7].set_data(x_TE, y_TE + s)
-    lines[8].set_data([throat_S[0], throat_P[0]], [throat_S[1], throat_P[1]])
+    lines[0].set_data(profile["x_S"], profile["y_S"])
+    lines[1].set_data(profile["x_S"], profile["y_S"] + s)
+    lines[2].set_data(profile["x_P"], profile["y_P"])
+    lines[3].set_data(profile["x_P"], profile["y_P"] + s)
+    lines[4].set_data(profile["x_LE"], profile["y_LE"])
+    lines[5].set_data(profile["x_LE"], profile["y_LE"] + s)
+    lines[6].set_data(profile["x_TE"], profile["y_TE"])
+    lines[7].set_data(profile["x_TE"], profile["y_TE"] + s)
+    lines[8].set_data([profile["t_S"][0], profile["t_P"][0]], [profile["t_S"][1], profile["t_P"][1]])
 
     ax1.set_title("Blade airfoil")
-    #ax1.relim()
-    #ax1.autoscale_view()
 
-    width_line[0].set_data(x_P, passage_width)
+    p_width_line[0].set_data(profile["x_P"], params["p_width"])
     ax2.relim()
     ax2.autoscale_view()
+
+    info.set_text(
+        f"Throat width = {params['o_act']:.4f} in\n"
+        f"Max thickness = {params['t_max']:.4f} in\n"
+        f"t_max/c = {params['t_c']:.3f}\n"
+        f"bz/c = {params['ax_c']:.3f}\n"
+        f"te/o = {params['t_o']:.3f}"
+    )
 
     fig.canvas.draw_idle()
 
@@ -204,6 +223,7 @@ def sync_point_boxes(name):
 def save_inputs(event):
     design = {
         "Inputs": {arg: float(box.text) for arg, box in text_boxes.items()},
+        "Params": {arg: round(float(v), 4) for arg, v in params.items() if arg != "p_width"},
         "Points": {name: [float(x), float(y)] for name, (x, y) in pts.items()}
     }
     name = f"blade_design_{datetime.now():%Y%m%d_%H%M%S}.json"
@@ -214,14 +234,48 @@ def save_inputs(event):
     fig.canvas.draw_idle()
 
 def save_profile(event):
-    g = geom
-    x = np.concatenate((g["x_LE"][::-1], g["x_P"], g["x_TE"], g["x_S"][::-1]))
-    y = np.concatenate((g["y_LE"][::-1], g["y_P"], g["y_TE"], g["y_S"][::-1]))
-    profile = np.column_stack((x, y)) * 25.4 # Convert to mm
+    p = profile
+    x = np.concatenate((p["x_LE"][::-1], p["x_P"], p["x_TE"], p["x_S"][::-1]))
+    y = np.concatenate((p["y_LE"][::-1], p["y_P"], p["y_TE"], p["y_S"][::-1]))
+    z = np.zeros_like(x)
+    blade = np.column_stack((x, y, z)) * 25.4 # Convert to mm
     name = f"blade_profile_{datetime.now():%Y%m%d_%H%M%S}.txt"
-    np.savetxt(name, profile, fmt="%.6f")
+    np.savetxt(name, blade, fmt="%.6f")
     
     ax1.set_title(f"Profile saved to {name}")
+    fig.canvas.draw_idle()
+
+def load_inputs(event=None):
+    name = file_box.text.strip()
+    if not name.endswith(".json"):
+        name += ".json"
+    try:
+        with open(name) as f:
+            design = json.load(f)
+    except FileNotFoundError:
+        ax1.set_title(f"File not found: {name}")
+        fig.canvas.draw_idle()
+        return
+
+    for k, box in text_boxes.items():
+        box.eventson = False
+        box.set_val(str(design["Inputs"][k]))
+        box.eventson = True
+
+    for pname, (x, y) in design["Points"].items():
+        if pname in pts:
+            pts[pname] = [x, y]
+            markers[pname].set_data([x], [y])
+            labels[pname].xy = (x, y)
+            sync_point_boxes(pname)
+
+    update()
+    ax1.set_title(f"Loaded {name}")
+    fig.canvas.draw_idle()
+
+def rescale(event):
+    ax1.relim()
+    ax1.autoscale_view()
     fig.canvas.draw_idle()
     
 
@@ -245,8 +299,8 @@ for n, (arg, (label, val)) in enumerate(inputs.items()):
 
 point_boxes = {}
 row_top = bottom - 2 * (h + gap)
-fig.text(0.12, row_top + h + 0.01, "x", ha="center")
-fig.text(0.17, row_top + h + 0.01, "y", ha="center")
+# fig.text(0.12, row_top + h + 0.01, "x", ha="center")
+# fig.text(0.17, row_top + h + 0.01, "y", ha="center")
 
 for n, (name, (x, y)) in enumerate(pts.items()):
     b = row_top - n * (h + gap)
@@ -256,14 +310,26 @@ for n, (name, (x, y)) in enumerate(pts.items()):
     box_y.on_submit(lambda text, name=name: set_point(name, 1, text))
     point_boxes[name] = (box_x, box_y)
 
-save_button = Button(fig.add_axes([0.1, 0.05, 0.04, 0.04]), "Save")
+save_button = Button(fig.add_axes([0.05, 0.05, 0.04, 0.04]), "Save")
 save_button.on_clicked(save_inputs)
 
-profile_button = Button(fig.add_axes([0.15, 0.05, 0.04, 0.04]), "Profile")
+profile_button = Button(fig.add_axes([0.1, 0.05, 0.04, 0.04]), "Profile")
 profile_button.on_clicked(save_profile)
+
+load_button = Button(fig.add_axes([0.15, 0.05, 0.04, 0.04]), "Load")
+load_button.on_clicked(load_inputs)
+
+file_box = TextBox(fig.add_axes([0.05, 0.10, 0.14, 0.04]), "File    ", initial="")
+file_box.on_submit(load_inputs)
+
+rescale_button = Button(fig.add_axes([0.175, 0.9, 0.04, 0.04]), "Rescale")
+rescale_button.on_clicked(rescale)
+
+info = fig.text(0.02, 0.25, "", fontsize=10, va="top")
 
 fig.canvas.mpl_connect("button_press_event", on_press)
 fig.canvas.mpl_connect("motion_notify_event", on_move)
 fig.canvas.mpl_connect("button_release_event", on_release)
 
+update()
 plt.show()
