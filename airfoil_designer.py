@@ -237,8 +237,7 @@ def save_profile(event):
     p = profile
     x = np.concatenate((p["x_LE"][::-1], p["x_P"], p["x_TE"], p["x_S"][::-1]))
     y = np.concatenate((p["y_LE"][::-1], p["y_P"], p["y_TE"], p["y_S"][::-1]))
-    z = np.zeros_like(x)
-    blade = np.column_stack((x, y, z)) * 25.4 # Convert to mm
+    blade = np.column_stack((x, y)) * 25.4 # Convert to mm
     name = f"blade_profile_{datetime.now():%Y%m%d_%H%M%S}.txt"
     np.savetxt(name, blade, fmt="%.6f")
     
