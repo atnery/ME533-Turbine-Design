@@ -443,8 +443,8 @@ stage_rows = [
     ["REACTION", "-", fmt(reaction)],
     ["PHI", "-", fmt(phi)],
     ["PSI", "-", fmt(psi)],
-    ["ZWEIFEL LOADING, STATOR", "-", fmt(lambda_s)],
-    ["ZWEIFEL LOADING, ROTOR", "-", fmt(lambda_r)],
+    ["ZWEIFEL LOADING STATOR", "-", fmt(lambda_s)],
+    ["ZWEIFEL LOADING ROTOR", "-", fmt(lambda_r)],
 
     ["U", "M/S", fmt(U_target)],
     ["U TIP", "M/S", fmt(U_tip)],
@@ -453,8 +453,8 @@ stage_rows = [
     ["POWER", "KW", fmt(mdot_rotor*W/1000)],
 
     ["MDOT CORE", "KG/S", fmt(mdot_core)],
-    ["MDOT COOL, STATOR", "KG/S", fmt(mdot_cool_s)],
-    ["MDOT COOL, ROTOR", "KG/S", fmt(mdot_cool_r)],
+    ["MDOT COOL STATOR", "KG/S", fmt(mdot_cool_s)],
+    ["MDOT COOL ROTOR", "KG/S", fmt(mdot_cool_r)],
     ["MDOT STATOR", "KG/S", fmt(mdot_stator)],
     ["MDOT ROTOR", "KG/S", fmt(mdot_rotor)],
 
