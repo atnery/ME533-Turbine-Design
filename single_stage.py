@@ -27,7 +27,7 @@ OUTPUT_NAMES = [
 
 # Blade geometry NOT supplied by the caller is derived from these ratios (preliminary design values)
 DEFAULT_GEOM_STATOR = dict(
-    h_over_c=1.5,           # blade height / chord
+    h_over_c=1.0,           # blade height / chord
     tmax_over_c=0.20,       # max thickness / chord
     ax_over_c=0.80,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
@@ -37,7 +37,7 @@ DEFAULT_GEOM_STATOR = dict(
 )
 
 DEFAULT_GEOM_ROTOR = dict(
-    h_over_c=1.5,           # blade height / chord
+    h_over_c=1.0,           # blade height / chord
     tmax_over_c=0.238,       # max thickness / chord
     ax_over_c=0.836,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
@@ -101,7 +101,7 @@ def zweifel_func(angle_in, angle_out, s_c):
     return zweifel_coeff
 
 def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
-              mdot_total,mdot_total_r, r_mean, geom_s, geom_r, loss_select):
+              mdot_total_2,mdot_total_3, r_mean, geom_s, geom_r, loss_select):
     """
     One full pass of the stage for a given assumed efficiency n_th.
     Contains the INNER loop (stator exit pressure P2 with KO stator losses).
@@ -158,7 +158,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     geom_s["s_over_c"] = sc_opt_1
     lambda_s = zweifel_func(0,alpha2,sc_opt_1) # Zweifel loading coefficient for stator
 
-    sc_opt_2 = sc_opt_func(beta2,beta3) # Optimum rotor blade pitch / chord ratio
+    sc_opt_2 = 0.85*sc_opt_func(beta2,beta3) # Optimum rotor blade pitch / chord ratio, Slight decrease of optimum value to control blade count and Zweifel
     geom_r["s_over_c"] = sc_opt_2
     lambda_r = zweifel_func(beta2,beta3,sc_opt_2) # Zweifel loading coefficient for rotor
 
@@ -168,7 +168,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     for _ in range(MAX_ITER): # Inner loop to converge P2 based on KO stator losses
         rho2 = PropsSI('D', 'T', T2, 'P', P2, fld) # Density at stator exit
         mu2 = PropsSI('V', 'T', T2, 'P', P2, fld) # Viscosity at stator exit
-        A2 = mdot_total_r / (rho2 * V2x) # Annular flow area at stator exit
+        A2 = mdot_total_2 / (rho2 * V2x) # Annular flow area at stator exit
 
         # Stator blade sizing
         residual2 = lambda x: blade_dim_func(x,r_mean) - A2
@@ -211,7 +211,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
 
     rho3 = PropsSI('D', 'T', T3, 'P', P3, fld)
     mu3 = PropsSI('V', 'T', T3, 'P', P3, fld)
-    A3 = mdot_total/ (rho3 * V3x)
+    A3 = mdot_total_3/ (rho3 * V3x)
 
     # Rotor blade sizing
     residual3 = lambda x: blade_dim_func(x,r_mean) - A3
@@ -233,13 +233,13 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     P3_calc = P03R / (T03R / T3) ** g                 # exit static pressure implied by losses
 
     # Mach numbers (absolute and relative) at stator exit (station 2) and rotor exit (station 3)
-    a2 = np.sqrt(gamma * R * T2)   # speed of sound at station 2
-    a3 = np.sqrt(gamma * R * T3)   # speed of sound at station 3
+    a2 = PropsSI('A', 'T', T2, 'P', P2, 'Air')   # speed of sound at station 2
+    a3 = PropsSI('A', 'T', T3, 'P', P3_calc, 'Air') # speed of sound at station 3
     M2, M2R = V2 / a2, W2 / a2     # stator exit: absolute, relative
     M3, M3R = V3 / a3, W3 / a3     # rotor exit: absolute, relative
 
     # Stage loading
-    psi = (Cp1*T01 - Cp3*T03)/(U**2)
+    psi = W/(U**2)
 
     return dict(T03=T03, W=W, T2=T2, T3=T3, P2=P2, P02=P02, P3_calc=P3_calc,
                 A2=A2, A3=A3, h2=h2, h3=h3, Y_s=Y_s, Y_r=Y_r,
@@ -291,9 +291,9 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
     gamma = Cp1 / (Cp1 - R) # Ratio of specific heats
 
     mdot_cool = mdot_cool_s + mdot_cool_r # Total cooling mdot, kg/s
-    mdot_total_s = mdot_core - mdot_cool # Total core mdot entering stator, kg/s
-    mdot_total_r = mdot_total_s + mdot_cool_s # Total core mdot entering rotor, kg/s
-    mdot_total = mdot_cool + mdot_core # Total engine mdot, kg/s
+    mdot_total_1 = mdot_core - mdot_cool # Total core mdot entering stator (Station 1), kg/s
+    mdot_total_2 = mdot_total_1 + mdot_cool_s # Total core mdot exiting stator (Station 2), kg/s
+    mdot_total_3 = mdot_total_2 + mdot_cool_r # Total core mdot exiting rotor (Station 3), kg/s
 
     # Inlet conditions
     if phi is not None:
@@ -304,14 +304,14 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
         M_inlet = V1 / np.sqrt(gamma * R * T1)
     T1 = T01 / (1 + (gamma - 1) / 2 * M_inlet ** 2)
     P1 = P01 / (1 + (gamma - 1) / 2 * M_inlet ** 2) ** (gamma / (gamma - 1))
-    V1 = M_inlet * np.sqrt(gamma * R * T1)
+    # V1 = M_inlet * np.sqrt(gamma * R * T1)
 
     # Isentropic exit temperature
     T3s = T01 * (P3 / P01) ** ((gamma - 1) / gamma)
     Cp3 = PropsSI('C', 'T', T3s, 'P', P3, fld)
 
     args = (T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
-            mdot_total, mdot_total_r, r_mean, geom_s, geom_r, loss_select) # Aruments for _evaluate
+            mdot_total_2, mdot_total_3, r_mean, geom_s, geom_r, loss_select) # Aruments for _evaluate
 
     def err(n): # Evaluate the relative error in exit static pressure for a given assumed efficiency n_th
         try:
@@ -349,7 +349,7 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
 
     # ---------------- AN^2 structural constraint at stations 1, 2 and 3 ----------------
     rho1 = PropsSI('D', 'T', T1, 'P', P1, fld)       # stator inlet static density
-    A1 = mdot_total_s / (rho1 * V1)                    # stator inlet annulus area
+    A1 = mdot_total_1 / (rho1 * V1)                    # stator inlet annulus area
     A2, A3 = sol['A2'], sol['A3']                    # stator exit / rotor exit annulus areas
     h2, h3 = sol['h2'], sol['h3']                    # stator / rotor blade heights
     

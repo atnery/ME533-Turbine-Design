@@ -1,0 +1,8 @@
+Parameter,Absolute Mach,Relative Mach,Value
+"Loading coefficient, ψ",—,—,1.8315
+"Stator flow coefficient, φₛ = Cx₁/U",—,—,0.7400
+"Rotor flow coefficient, φᵣ = Cx₂/U",—,—,0.9250
+"Degree of reaction, R",—,—,0.5400
+Inlet (station 1),0.4409,0.4409,
+Stator (1 → 2),0.4409 → 1.0416,0.4409 → 1.0416,
+Rotor (2 → 3),1.0416 → 0.6720,0.5547 → 1.1142,

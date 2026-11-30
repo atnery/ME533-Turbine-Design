@@ -439,8 +439,8 @@ blade_rows = [
 # 7. Create stage results
 # ---------------------------------------------------------
 
-mdot_stator = mdot_core - mdot_cool_r - mdot_cool_s
-mdot_rotor = mdot_stator + mdot_cool_s
+mdot_stator = mdot_core - mdot_cool_r - mdot_cool_s # Inlet stator mass flow, kg/s
+mdot_rotor = mdot_stator + mdot_cool_s # Flow rate through rotor that generates power, kg/s
 
 U_tip = U_target * rt3 / r_mean
 
