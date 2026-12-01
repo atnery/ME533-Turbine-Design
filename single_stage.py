@@ -14,16 +14,17 @@ AN2_MAX_DEFAULT = 3.2e7   # Structural limit on A*N^2 at stator inlet, stator ex
 # Order of the values returned by single_stage_turbine (last entry is the full results dict)
 OUTPUT_NAMES = [
     "T03", "P03", "eta_tt", "eta_ts", "W",
-    "A2", "A3", "h2", "h3",
+    "A1", "A2", "A3", "h1", "h2", "h3",
     "Y_s", "Y_r", "alpha2", "beta2", "beta3",
     "M2", "M2R", "M3", "M3R",
     "P2", "T2", "T3", "P02", "T02", "alpha3",
     "N_rpm",
-    "h2_geom", "h3_geom",
+    "r_hub1", "r_tip1",
     "r_hub2", "r_tip2",
     "r_hub3", "r_tip3",
-    "A1", "AN2_1", "AN2_2", "AN2_3", "sc_op_s", "sc_opt_r", "psi", "lambda_s","lambda_r","sol"
+    "AN2_1", "AN2_2", "AN2_3", "sc_op_s", "sc_opt_r", "psi", "lambda_s","lambda_r","sol"
 ]
+
 
 # Blade geometry NOT supplied by the caller is derived from these ratios (preliminary design values)
 DEFAULT_GEOM_STATOR = dict(
@@ -350,6 +351,14 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
     # ---------------- AN^2 structural constraint at stations 1, 2 and 3 ----------------
     rho1 = PropsSI('D', 'T', T1, 'P', P1, fld)       # stator inlet static density
     A1 = mdot_total_1 / (rho1 * V1)                    # stator inlet annulus area
+
+    residual1 = lambda x: blade_dim_func(x,r_mean) - A1
+    solution = root_scalar(residual1,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
+    h1 = 2*solution.root
+
+    r_tip1 = r_mean + h1/2
+    r_hub1 = r_mean - h1/2
+
     A2, A3 = sol['A2'], sol['A3']                    # stator exit / rotor exit annulus areas
     h2, h3 = sol['h2'], sol['h3']                    # stator / rotor blade heights
     
@@ -380,9 +389,9 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
     eta_tt = W / (Cp_avg * T01 * (1 - (P03 / P01) ** ((gamma - 1) / gamma)))
     eta_ts = W / (Cp_avg * T01 * (1 - (P3 / P01) ** ((gamma - 1) / gamma)))
 
-    return (T03, P03, eta_tt, eta_ts, W, sol['A2'], sol['A3'], sol['h2'], sol['h3'],
+    return (T03, P03, eta_tt, eta_ts, W, A1, sol['A2'], sol['A3'], h1, sol['h2'], sol['h3'],
             sol['Y_s'], sol['Y_r'], sol['alpha2'], sol['beta2'], sol['beta3'],
             sol['M2'], sol['M2R'], sol['M3'], sol['M3R'],
             sol['P2'], sol['T2'], sol['T3'], sol['P02'], sol['T02'], sol['alpha3'],
-            N_rpm, h2, h3, r_hub2, r_tip2, r_hub3, r_tip3, A1, AN2_1, AN2_2, AN2_3, sol['sc_opt_s'], sol['sc_opt_r'], sol['psi'], 
+            N_rpm, r_hub1, r_tip1, r_hub2, r_tip2, r_hub3, r_tip3, AN2_1, AN2_2, AN2_3, sol['sc_opt_s'], sol['sc_opt_r'], sol['psi'], 
             sol['lambda_s'],sol['lambda_r'], sol)

@@ -46,15 +46,15 @@ n_points = Reac.size
 # Store numerical outputs (exclude final sol dictionary)
 output_names = [
     "T03", "P03", "eta_tt", "eta_ts", "W",
-    "A2", "A3", "h2", "h3",
+    "A1", "A2", "A3", "h1", "h2", "h3",
     "Y_s", "Y_r", "alpha2", "beta2", "beta3",
     "M2", "M2R", "M3", "M3R",
     "P2", "T2", "T3", "P02", "T02", "alpha3",
     "N_rpm",
-    "h2_geom", "h3_geom",
+    "r_hub1", "r_tip1",
     "r_hub2", "r_tip2",
     "r_hub3", "r_tip3",
-    "A1", "AN2_1", "AN2_2", "AN2_3", "sc_opt_s", "sc_opt_r", "psi", "lambda_s","lambda_r"
+    "AN2_1", "AN2_2", "AN2_3", "sc_op_s", "sc_opt_r", "psi", "lambda_s","lambda_r"
 ]
 
 # Preallocate storage
@@ -80,6 +80,8 @@ for k, (reac, phi) in enumerate(design_points):
         debug=False,
         AN2_max=AN2_LIMIT
     )
+
+
 
     # Store numerical outputs
     results[k, :] = output[:-1]
@@ -208,6 +210,7 @@ phi = design_points[best_idx, 1]
 N = best["N_rpm"]
 W = best["W"]
 
+h1 = best["h1"]
 h2 = best["h2"]
 h3 = best["h3"]
 
@@ -216,6 +219,8 @@ A2 = best["A2"]
 A3 = best["A3"]
 
 # Radii (m)
+rh1 = best["r_hub1"]
+rt1 = best["r_hub2"]
 rh2 = best["r_hub2"]
 rt2 = best["r_tip2"]
 rh3 = best["r_hub3"]
@@ -301,25 +306,25 @@ T0rel = [T01, sol["T02R"], sol["T03R"]]
 area = [A1, A2, A3]
 
 # Blade heights
-height = [None, h2, h3]
+height = [h1, h2, h3]
 
 # Mean, hub and tip diameters
 Dmean = [2*r_mean, 2*r_mean, 2*r_mean]
 
 Dhub = [
-    None,
+    2*rh1,
     2*rh2,
     2*rh3
 ]
 
 Dtip = [
-    None,
+    2*rt1,
     2*rt2,
     2*rt3
 ]
 
 hub_tip = [
-    None,
+    rh1 / rt1,
     rh2 / rt2,
     rh3 / rt3
 ]
@@ -388,7 +393,7 @@ Yr = sol["Y_r_all"]
 blade_rows = [
     ["BLADE ROW RESULTS", "UNITS", "STATOR", "ROTOR"],
 
-    ["H INLET", "IN", "", fmt(h2*M_TO_IN)],
+    ["H INLET", "IN", "", fmt(h1*M_TO_IN)],
     ["H EXIT", "IN", fmt(h2*M_TO_IN), fmt(h3*M_TO_IN)],
 
     ["CHORD", "IN", fmt(chord_s*M_TO_IN), fmt(chord_r*M_TO_IN)],
