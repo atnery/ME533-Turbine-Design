@@ -84,7 +84,7 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
 
     # Output dicts
     profile = {"x_S": x_S, "y_S": y_S, "x_P": x_P, "y_P": y_P, "x_LE": x_LE, "y_LE": y_LE, "x_TE": x_TE, "y_TE": y_TE, "t_S": t_S, "t_P": t_P}
-    params = {"p_width": p_width, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
+    params = {"Gam": Gam, "p_width": p_width, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
 
     return profile, params
 
@@ -100,7 +100,7 @@ pts = {}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062
 profile, params = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
 
 x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, t_S, t_P = [profile[k] for k in ["x_S", "y_S", "x_P", "y_P", "x_LE", "y_LE", "x_TE", "y_TE", "t_S", "t_P"]]
-p_width, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["p_width", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
+Gam, p_width, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["Gam", "p_width", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
 
 fig, (ax1, ax2) = plt.subplots(1, 2)
 fig.subplots_adjust(left=0.25)
@@ -166,6 +166,7 @@ def update(text=None):
     ax2.autoscale_view()
 
     info.set_text(
+        f"Uncovered turning = {np.degrees(params['Gam']):.2f} deg\n"
         f"Throat width = {params['o_act']:.4f} in\n"
         f"Max thickness = {params['t_max']:.4f} in\n"
         f"t_max/c = {params['t_c']:.3f}\n"
@@ -276,6 +277,10 @@ def rescale(event):
     ax1.relim()
     ax1.autoscale_view()
     fig.canvas.draw_idle()
+
+def invert_y(event):
+    ax1.invert_yaxis()
+    fig.canvas.draw_idle()
     
 
 inputs = {"B1": ("Inlet angle [deg]    ", B1),
@@ -323,6 +328,9 @@ file_box.on_submit(load_inputs)
 
 rescale_button = Button(fig.add_axes([0.175, 0.9, 0.04, 0.04]), "Rescale")
 rescale_button.on_clicked(rescale)
+
+invert_button = Button(fig.add_axes([0.175, 0.845, 0.04, 0.04]), "Invert")
+invert_button.on_clicked(invert_y)
 
 info = fig.text(0.02, 0.25, "", fontsize=10, va="top")
 
