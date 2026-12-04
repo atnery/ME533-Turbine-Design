@@ -34,17 +34,17 @@ DEFAULT_GEOM_STATOR = dict(
     clearance_over_h=0.015, # rotor tip clearance / blade height
     shrouded=True,         # rotor shroud
     s_over_c=0.80,          # pitch / chord (used by the Aungier profile-loss fits)  <-- placeholder, set yours
-    te_over_o=0.0934,         
+    te_over_o=0.0934,       # trailing-edge thickness / throat opening (t/o)
 )
 
 DEFAULT_GEOM_ROTOR = dict(
-    h_over_c=0.95,           # blade height / chord
+    h_over_c=0.9,           # blade height / chord
     tmax_over_c=0.2077,       # max thickness / chord
     ax_over_c=0.9166,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
     shrouded=True,         # rotor shroud
     s_over_c=0.80,          # pitch / chord (used by the Aungier profile-loss fits)  <-- placeholder, set yours
-    te_over_o=0.06,         # trailing-edge thickness / throat opening (t/o), valid 0-0.4  <-- placeholder, set your
+    te_over_o=0.06,         # trailing-edge thickness / throat opening (t/o)
 )
 
 # NOTE: ko_losses now computes fHub itself, and its 'E' input is the row work dh0 [J/kg] (used for the unshrouded
@@ -91,8 +91,8 @@ def zweifel_func(angle_in, angle_out, s_c):
     # This function computes the zweifel loading coefficient for blades based on inputted parameters
     
     # Computes angles as properly defined for the correlation
-    alpha1 = 90 - abs(angle_in)
-    alpha2 = 90 - abs(angle_out)
+    alpha1 = (90 - abs(angle_in))
+    alpha2 = (90 - abs(angle_out))
 
     cot_alphaM = 0.5 * (1/np.tan(np.radians(alpha2)) - 1/np.tan(np.radians(alpha1))) # Blade mean flow angle cotangent
     alphaM = np.arctan(1/cot_alphaM) # Mean flow angle in radians
@@ -174,18 +174,11 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
         # Stator blade sizing
         residual2 = lambda x: blade_dim_func(x,r_mean) - A2
         sol = root_scalar(residual2,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
-        h2 = 2*sol.root
+        h2 = 2*sol.root # Height of stator blades, m
 
+        # Stator hub and tip radii assuming meanline radius, m
         r_tip2 = r_mean + h2/2
         r_hub2 = r_mean - h2/2
-
-        #h2 = ((A2 + np.pi*r_mean**2)/np.pi)**0.5 - r_mean
-        #r_hub2 = r_mean
-        #r_tip2 = r_mean + h2
-
-        #r_tip2 = r_mean
-        #h2 = r_mean - ((np.pi*r_tip2**2 - A2)/np.pi)**0.5
-        #r_hub2 = r_tip2 - h2
 
         T1 = T01 - V1**2 / (2 * Cp1) # Static temperature at stator inlet, K
 
@@ -215,17 +208,17 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     A3 = mdot_total_3/ (rho3 * V3x)
 
     # Rotor blade sizing
-    residual3 = lambda x: blade_dim_func(x,r_mean) - A3
-    sol = root_scalar(residual3,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A3
-    h3 = 2*sol.root
+    # residual3 = lambda x: blade_dim_func(x,r_mean) - A3
+    # sol = root_scalar(residual3,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A3
+    # h3 = 2*sol.root
 
-    r_tip3 = r_mean + h3/2
-    r_hub3 = r_mean - h3/2
+    # r_tip3 = r_mean + h3/2
+    # r_hub3 = r_mean - h3/2
 
-   # h3 = ((A3 + np.pi*r_mean**2)/np.pi)**0.5 - r_mean
-    #r_hub3 = r_mean
-   # r_tip3 = r_mean + h3
-
+    r_tip3 = r_tip2 # Flat tip from stator - rotor blade (only hub contour changes)
+    r_hub3 = ((np.pi*r_tip3**2 - A3)/(np.pi))**0.5 # Radius of hub at rotor exit, m
+    h3 = r_tip3 - r_hub3 # Height of rotor blades, m
+   
     # KO angle convention: inlet CCW+, exit CW+ -> rotor exit relative angle enters with flipped sign
     Y_r_all = _ko_Y('rotor', W2, beta2, W3, -beta3, P02R, P2, P03R_guess, P3,
                     T2, T3, rho3, mu3, h3, r_tip3, r_hub3, gamma, R, geom_r, W, loss_select)   # dh0 = rotor work = stage work W
@@ -362,11 +355,11 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
     A2, A3 = sol['A2'], sol['A3']                    # stator exit / rotor exit annulus areas
     h2, h3 = sol['h2'], sol['h3']                    # stator / rotor blade heights
     
-    r_tip3 = r_mean + h3/2                           # rotor tip radius
-    r_hub3 = r_mean - h3/2                           # rotor hub radius
-
     r_tip2 = r_mean + h2/2                           # stator tip radius
     r_hub2 = r_mean - h2/2                           # stator hub radius
+    
+    r_tip3 = r_tip2                                  # rotor tip radius
+    r_hub3 = r_tip3 - h3                             # rotor hub radius (assuming only hub contour changes from stator to rotor)
 
     N_rpm = 60.0 * U / (2 * np.pi * r_mean)         # single shaft speed [rpm]
     AN2_1, AN2_2, AN2_3 = A1 * N_rpm**2, A2 * N_rpm**2, A3 * N_rpm**2   # [m^2 rpm^2]
