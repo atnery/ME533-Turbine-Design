@@ -75,6 +75,10 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     d = np.hypot(x_P[:,None] - x_S[None,:], y_P[:,None] + s - y_S[None, :])
     p_width = d.min(axis=1)
 
+    # Curvature
+    K_S = -cubic_S(x_S, 2) / (1 + cubic_S(x_S, 1)**2)**(3/2)
+    K_P = cubic_P(x_P, 2) / (1 + cubic_P(x_P, 1)**2)**(3/2)
+
     # Geometric ratios
     thickness = np.hypot(x_S[:,None] - x_P[None,:], y_S[:,None] - y_P[None,:]).min(axis=1)
     t_max = thickness.max()
@@ -84,7 +88,7 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
 
     # Output dicts
     profile = {"x_S": x_S, "y_S": y_S, "x_P": x_P, "y_P": y_P, "x_LE": x_LE, "y_LE": y_LE, "x_TE": x_TE, "y_TE": y_TE, "t_S": t_S, "t_P": t_P}
-    params = {"Gam": Gam, "p_width": p_width, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
+    params = {"p_width": p_width, "K_S": K_S, "K_P": K_P, "Gam": Gam, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
 
     return profile, params
 
@@ -100,29 +104,45 @@ pts = {}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062
 profile, params = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
 
 x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, t_S, t_P = [profile[k] for k in ["x_S", "y_S", "x_P", "y_P", "x_LE", "y_LE", "x_TE", "y_TE", "t_S", "t_P"]]
-Gam, p_width, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["Gam", "p_width", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
+p_width, K_S, K_P, Gam, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["p_width", "K_S", "K_P", "Gam", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
+# x0 = 0.3
+# pts = {"S2": [x0, float(np.interp(x0, profile["x_S"], profile["y_S"]))]}
 
-fig, (ax1, ax2) = plt.subplots(1, 2)
+fig, ax = plt.subplot_mosaic([
+    ["airfoil", "width"],
+    ["airfoil", "curve"]
+])
 fig.subplots_adjust(left=0.25)
 
-lines = [ax1.plot(x_S, y_S, "tab:blue")[0], ax1.plot(x_S, y_S + s, "tab:blue")[0],
-         ax1.plot(x_P, y_P, "tab:red")[0], ax1.plot(x_P, y_P + s, "tab:red")[0],
-         ax1.plot(x_LE, y_LE, "tab:purple")[0], ax1.plot(x_LE, y_LE + s, "tab:purple")[0],
-         ax1.plot(x_TE, y_TE, "tab:purple")[0], ax1.plot(x_TE, y_TE + s, "tab:purple")[0],
-         ax1.plot([t_S[0], t_P[0]], [t_S[1], t_P[1]], "tab:green", linestyle="--")[0]]
-markers = {n: ax1.plot(*p, "ko", ms=7, picker=True)[0] for n, p in pts.items()}
-labels = {n: ax1.annotate(n, p, xytext=(5, 5), textcoords="offset points") for n, p in pts.items()}
-ax1.set_aspect("equal")
-ax1.grid()
-ax1.set_title("Blade airfoil")
-ax1.set_xlabel("Axial coordinate [in]")
-ax1.set_ylabel("Tangential coordinate [in]")
+lines = [ax["airfoil"].plot(x_S, y_S, "tab:blue")[0], ax["airfoil"].plot(x_S, y_S + s, "tab:blue")[0],
+         ax["airfoil"].plot(x_P, y_P, "tab:red")[0], ax["airfoil"].plot(x_P, y_P + s, "tab:red")[0],
+         ax["airfoil"].plot(x_LE, y_LE, "tab:purple")[0], ax["airfoil"].plot(x_LE, y_LE + s, "tab:purple")[0],
+         ax["airfoil"].plot(x_TE, y_TE, "tab:purple")[0], ax["airfoil"].plot(x_TE, y_TE + s, "tab:purple")[0],
+         ax["airfoil"].plot([t_S[0], t_P[0]], [t_S[1], t_P[1]], "tab:green", linestyle="--")[0]]
+markers = {n: ax["airfoil"].plot(*p, "ko", ms=7, picker=True)[0] for n, p in pts.items()}
+labels = {n: ax["airfoil"].annotate(n, p, xytext=(5, 5), textcoords="offset points") for n, p in pts.items()}
+ax["airfoil"].set_aspect("equal")
+ax["airfoil"].grid()
+ax["airfoil"].set_title("Blade airfoil")
+ax["airfoil"].set_xlabel("Axial coordinate [in]")
+ax["airfoil"].set_ylabel("Tangential coordinate [in]")
 
-p_width_line = ax2.plot(x_P, p_width)
-ax2.set_title("Passage width")
-ax2.set_xlabel("Axial coordinate [in]")
-ax2.set_ylabel("Passage width [in]")
-ax2.grid()
+p_width_line = ax["width"].plot(x_P, p_width)
+ax["width"].set_title("Passage width")
+ax["width"].set_xlabel("Axial coordinate [in]")
+ax["width"].set_ylabel("Passage width [in]")
+ax["width"].grid()
+
+k_S_line, = ax["curve"].plot(x_S, K_S, "tab:blue", label="Suction")
+k_P_line, = ax["curve"].plot(x_P, K_P, "tab:red", label="Pressure")
+ax["curve"].axhline(0, color="k", lw=0.8)
+ax["curve"].set_title("Curvature")
+ax["curve"].set_xlabel("Axial coordinate [in]")
+ax["curve"].set_ylabel("Curvature [1/in]")
+ax["curve"].grid()
+#ax["curve"].set_ylim(-3, 8)
+ax["curve"].legend()
+ax["curve"].sharex(ax["width"])
 
 dragging = None
 
@@ -130,18 +150,18 @@ def update(text=None):
     try:
         vals = {arg: float(box.text) for arg, box in text_boxes.items()}
     except ValueError:
-        ax1.set_title("Not a number")
+        ax["airfoil"].set_title("Not a number")
         fig.canvas.draw_idle() 
         return
     
     try:
         new_profile, new_params = airfoil(**vals, **pts)
     except ValueError:
-        ax1.set_title("Invalid: points out of order") 
+        ax["airfoil"].set_title("Invalid: points out of order") 
         fig.canvas.draw_idle()
         return
     except RuntimeError:
-        ax1.set_title("Invalid: failed to converge on uncovered turning")
+        ax["airfoil"].set_title("Invalid: failed to converge on uncovered turning")
         fig.canvas.draw_idle()
         return
 
@@ -159,11 +179,16 @@ def update(text=None):
     lines[7].set_data(profile["x_TE"], profile["y_TE"] + s)
     lines[8].set_data([profile["t_S"][0], profile["t_P"][0]], [profile["t_S"][1], profile["t_P"][1]])
 
-    ax1.set_title("Blade airfoil")
+    ax["airfoil"].set_title("Blade airfoil")
 
     p_width_line[0].set_data(profile["x_P"], params["p_width"])
-    ax2.relim()
-    ax2.autoscale_view()
+    ax["width"].relim()
+    ax["width"].autoscale_view()
+
+    k_S_line.set_data(profile["x_S"], params["K_S"])
+    k_P_line.set_data(profile["x_P"], params["K_P"])
+    ax["curve"].relim()
+    ax["curve"].autoscale_view()
 
     info.set_text(
         f"Uncovered turning = {np.degrees(params['Gam']):.2f} deg\n"
@@ -179,7 +204,7 @@ def update(text=None):
 def on_press(event):
     global dragging
     
-    if event.inaxes is not ax1:
+    if event.inaxes is not ax["airfoil"]:
         return
     
     for name, m in markers.items():
@@ -188,7 +213,7 @@ def on_press(event):
             return
 
 def on_move(event):
-    if dragging is None or event.inaxes is not ax1:
+    if dragging is None or event.inaxes is not ax["airfoil"]:
         return
     
     pts[dragging] = [event.xdata, event.ydata]
@@ -208,7 +233,7 @@ def set_point(name, k, text):
     try:
         pts[name][k] = float(text)
     except ValueError:
-        ax1.set_title("Not a number")
+        ax["airfoil"].set_title("Not a number")
         fig.canvas.draw_idle()
         return
     markers[name].set_data([pts[name][0]], [pts[name][1]])
@@ -224,14 +249,14 @@ def sync_point_boxes(name):
 def save_inputs(event):
     design = {
         "Inputs": {arg: float(box.text) for arg, box in text_boxes.items()},
-        "Params": {arg: round(float(v), 4) for arg, v in params.items() if arg != "p_width"},
+        "Params": {arg: round(float(v), 4) for arg, v in params.items() if np.isscalar(v)},
         "Points": {name: [float(x), float(y)] for name, (x, y) in pts.items()}
     }
     name = f"blade_design_{datetime.now():%Y%m%d_%H%M%S}.json"
     with open(name, "w") as f:
         json.dump(design, f, indent=2)
 
-    ax1.set_title(f"Design saved to {name}")
+    ax["airfoil"].set_title(f"Design saved to {name}")
     fig.canvas.draw_idle()
 
 def save_profile(event):
@@ -242,7 +267,7 @@ def save_profile(event):
     name = f"blade_profile_{datetime.now():%Y%m%d_%H%M%S}.txt"
     np.savetxt(name, blade, fmt="%.6f")
     
-    ax1.set_title(f"Profile saved to {name}")
+    ax["airfoil"].set_title(f"Profile saved to {name}")
     fig.canvas.draw_idle()
 
 def load_inputs(event=None):
@@ -253,7 +278,7 @@ def load_inputs(event=None):
         with open(name) as f:
             design = json.load(f)
     except FileNotFoundError:
-        ax1.set_title(f"File not found: {name}")
+        ax["airfoil"].set_title(f"File not found: {name}")
         fig.canvas.draw_idle()
         return
 
@@ -270,16 +295,16 @@ def load_inputs(event=None):
             sync_point_boxes(pname)
 
     update()
-    ax1.set_title(f"Loaded {name}")
+    ax["airfoil"].set_title(f"Loaded {name}")
     fig.canvas.draw_idle()
 
 def rescale(event):
-    ax1.relim()
-    ax1.autoscale_view()
+    ax["airfoil"].relim()
+    ax["airfoil"].autoscale_view()
     fig.canvas.draw_idle()
 
 def invert_y(event):
-    ax1.invert_yaxis()
+    ax["airfoil"].invert_yaxis()
     fig.canvas.draw_idle()
     
 
