@@ -2,17 +2,22 @@
 #
 # Called from the meanline run script. Click any panel of the combined contour figure and this module
 #   1. snaps to the nearest grid point of the sweep and marks it on every panel,
-#   2. re-runs that design and writes a CSV (same format as the best-design CSV) to "single stage design points",
-#   3. opens a blade window: stator and rotor airfoils from airfoil_designer_2.py built from that CSV, with the
+#   2. runs the geometry routine chosen by the two switches below (meanline <-> airfoil convergence loop and/or
+#      lowest-loss search) and writes a CSV (same format as the best-design CSV) to "single stage design points",
+#      with convergence on only once the loop has converged,
+#   3. opens a blade window: stator and rotor airfoils from airfoil_designer_2.py built from that design, with the
 #      meanline assumptions (t_max/c, axial chord/c, te/o) compared against what the airfoil actually has.
 #
 # Points can also be typed in: a text box under the figure ("0.45, 0.50; 0.60, 0.40") or the `points` argument.
 #
-# Use:  DesignPointPicker(fig, panel_axes, Reac, Phi, valid, cfg, points=None)   then   plt.show()
+# Use:  DesignPointPicker(fig, panel_axes, Reac, Phi, valid, cfg, points=None, converge=True, minimize_loss=True)
+#       then   plt.show()
 
 import csv
 import os
 import re
+import shutil
+import tempfile
 import warnings
 
 import numpy as np
@@ -22,13 +27,37 @@ from CoolProp.CoolProp import PropsSI
 
 from single_stage import single_stage_turbine
 import airfoil_designer_2 as ad
+from geometry_convergence import converge_design
+from geometry_optimizer import optimize_geometry
 
 OUT_DIR = "single stage design points"    # folder for the clicked-point CSVs (created in the working directory)
 EXPORT_ON_CLICK = True                    # False -> only show the blades, no CSV
+
+# Geometry search / convergence (meanline <-> airfoil loop)
+# Two independent switches (the run script can override them: DesignPointPicker(..., converge=, minimize_loss=)):
+#
+#   CONVERGE_GEOMETRY  feed the airfoil's t_max/c, ax/c, te/o back into the meanline until they agree
+#   MINIMIZE_LOSS      search for the lowest-loss blade geometry (settings at the top of geometry_optimizer.py)
+#
+#   convergence | minimise loss | what happens
+#   ------------+---------------+------------------------------------------------------------------------------
+#   off         | off           | one meanline pass with your default ratios + the default-rule airfoil; CSV written
+#   on          | off           | default-rule airfoil, meanline <-> airfoil loop until aligned; CSV once converged
+#   off         | on            | lowest-loss search, but every trial is one pass with your ASSUMED ratios (so Y only
+#               |               | responds to h/c; wedge and stagger are set by the limits alone); CSV after final pass
+#   on          | on            | lowest-loss search on self-consistent blades; CSV only once the final loop converges
+CONVERGE_GEOMETRY = True
+MINIMIZE_LOSS = False
+CONVERGE_TOL = 0.005                      # converged when every ratio changes by < 0.5 % between passes
+CONVERGE_MAX_ITER = 15
+CONVERGE_RELAX = 1.0                      # < 1 damps the update if the loop oscillates
+WRITE_UNCONVERGED = False                 # True -> write the CSV even if the iteration limit is hit
+AIRFOIL_POINTS = {}                       # hand-placed control points kept on every pass, e.g.
+                                          # {"rotor": {"S2": [1.0, 2.2]}, "stator": {}}  (inches, see airfoil_designer.py)
 DIFF_FLAG = 0.10                          # flag a ratio that differs from the meanline value by more than 10 %
 TE_OVER_O_MAX = 0.4                       # KO trailing-edge loss is only valid up to t/o = 0.4
 
-M_TO_IN = 39.3700787 
+M_TO_IN = 39.3700787
 M2_TO_IN2 = M_TO_IN**2
 
 
@@ -293,8 +322,10 @@ def parse_points(text):
 class DesignPointPicker:
     """Attach click-to-select to a figure of reaction-vs-phi contour panels."""
 
-    def __init__(self, fig, axes, Reac, Phi, valid, cfg, points=None):
+    def __init__(self, fig, axes, Reac, Phi, valid, cfg, points=None, converge=None, minimize_loss=None):
         self.fig, self.axes, self.cfg = fig, list(axes), cfg
+        self.converge = CONVERGE_GEOMETRY if converge is None else converge              # switch 1
+        self.minimize_loss = MINIMIZE_LOSS if minimize_loss is None else minimize_loss    # switch 2
         self.Reac, self.Phi = Reac.ravel(), Phi.ravel()
         self.valid = np.asarray(valid, dtype=bool).ravel()
         self.reac_span = np.ptp(self.Reac) or 1.0     # used to measure click distance in plot-normalised units
@@ -361,25 +392,52 @@ class DesignPointPicker:
 
     def select(self, reac, phi, new_window=False, show=True):
         cfg = self.cfg
-        path = os.path.join(OUT_DIR, f"design_reac{reac:.3f}_phi{phi:.3f}.csv")
-        try:
-            info = export_design_csv(reac, phi, cfg, path)
-        except Exception as e:                       # keep the figure alive if one point fails
-            print(f"Could not recompute reaction {reac:.3f}, phi {phi:.3f}: {e}")
+        path = os.path.join(OUT_DIR, f"design_reac{reac:.3f}_phi{phi:.3f}.csv") if EXPORT_ON_CLICK else None
+        print(f"\nSelected reaction {reac:.3f}, phi {phi:.3f}  "
+              f"[convergence {'on' if self.converge else 'off'}, loss minimisation {'on' if self.minimize_loss else 'off'}]")
+
+        # The two switches (see the table at the top of this file) pick the routine; the CSV is written to `path`
+        # only after the final pass succeeds (with convergence on: only once it has converged)
+        if self.minimize_loss:
+            res = optimize_geometry(reac, phi, cfg, path, export_design_csv, converge=self.converge,
+                                    write_unconverged=WRITE_UNCONVERGED)
+        else:
+            res = converge_design(reac, phi, cfg, path, export_design_csv, tol=CONVERGE_TOL,
+                                  max_iter=CONVERGE_MAX_ITER, relax=CONVERGE_RELAX,
+                                  airfoil_points=AIRFOIL_POINTS, write_unconverged=WRITE_UNCONVERGED,
+                                  iterate=self.converge)
+        if res["info"] is None or res["error"]:
+            print(f"  No CSV written: {res['error']}")
+            shutil.rmtree(res["tmpdir"], ignore_errors=True)
             return False
+        info, csv_path, tmpdir = res["info"], res["csv_path"], res["tmpdir"]
+        geoms, airfoil = (res["geom_s"], res["geom_r"]), res["airfoil"]
+        if res.get("single_pass"):
+            note = "single pass, no convergence loop"
+        elif res["converged"]:
+            note = f"converged in {res['iterations']} iterations"
+        else:
+            note = f"NOT CONVERGED after {res['iterations']} iterations"
+        if "summary" in res:
+            f = res["summary"]["final"]
+            note = (f"lowest-loss geometry: Y_s {f['stator']['Y']:.3f}, Y_r {f['rotor']['Y']:.3f}, "
+                    f"J {res['summary']['J_final']:.3f} ({note})")
 
         b = info["best"]
-        print(f"\nSelected reaction {reac:.3f}, phi {phi:.3f}: eta_ts {b['eta_ts']:.4f}, eta_tt {b['eta_tt']:.4f}, "
-              f"psi {info['psi']:.3f}, Zweifel S/R {info['lambda_s']:.2f}/{info['lambda_r']:.2f}, "
+        print(f"  eta_ts {b['eta_ts']:.4f}, eta_tt {b['eta_tt']:.4f}, psi {info['psi']:.3f}, "
+              f"Zweifel S/R {info['lambda_s']:.2f}/{info['lambda_r']:.2f}, "
               f"blades S/R {info['blades'][0]:.0f}/{info['blades'][1]:.0f}")
-        if EXPORT_ON_CLICK:
+        if path and csv_path == path:
             print(f"  CSV written to {path}")
+        elif path:
+            print("  No CSV written (not converged).")
 
-        self.show_blades(path, info, new_window=new_window, show=show)
+        self.show_blades(csv_path, info, new_window=new_window, show=show, geoms=geoms, note=note, airfoil=airfoil)
+        shutil.rmtree(tmpdir, ignore_errors=True)
         return True
 
     # -- blade window -----------------------------------------------------------------------
-    def show_blades(self, path, info, new_window=False, show=True):
+    def show_blades(self, path, info, new_window=False, show=True, geoms=None, note="", airfoil=None):
         """Draw stator and rotor for one CSV. Clicks reuse one window; typed point lists get their own."""
         design = ad.read_design_csv(path)
         if new_window:
@@ -391,7 +449,8 @@ class DesignPointPicker:
                 self.blade_fig.subplots_adjust(left=0.06, right=0.97, top=0.88, bottom=0.34, wspace=0.18)
             fig, axes = self.blade_fig, self.blade_axes
 
-        for ax, row, geom in zip(axes, ("stator", "rotor"), (self.cfg["geom_s"], self.cfg["geom_r"])):
+        geoms = geoms or (self.cfg["geom_s"], self.cfg["geom_r"])        # ratios the meanline used for this design
+        for ax, row, geom in zip(axes, ("stator", "rotor"), geoms):
             ax.clear()
             ax.set_title(row.capitalize())
             ax.set_aspect("equal")
@@ -399,11 +458,14 @@ class DesignPointPicker:
             ax.set_xlabel("Axial coordinate [in]")
             ax.set_ylabel("Tangential coordinate [in]")
 
-            inp = ad.blade_inputs(design, row, geom["te_over_o"])       # airfoil() inputs from the CSV
+            if airfoil:                                                  # the airfoil the loop / search settled on
+                inp = airfoil[row]["inputs"]
+            else:                                                        # single-pass preview: default rules
+                inp = ad.blade_inputs(design, row, None, le_r_over_c=ad.LE_R_OVER_C)
             try:
-                profile, params = ad.airfoil(**inp)
+                profile, params = ad.airfoil(**inp, **({} if self.minimize_loss else AIRFOIL_POINTS.get(row, {})))
             except (RuntimeError, ValueError) as e:
-                ax.text(0.5, 0.5, f"Airfoil failed:\n{e}\nTry a different ax_over_c / h_over_c / s_over_c for this row,\nor tune it by hand in airfoil_designer_2.py", ha="center", va="center", transform=ax.transAxes)
+                ax.text(0.5, 0.5, f"Airfoil failed:\n{e}\nTry a different ax_over_c / h_over_c / s_over_c for this row,\nor tune it by hand in airfoil_designer.py", ha="center", va="center", transform=ax.transAxes)
                 print(f"  {row}: airfoil failed ({e})")
                 continue
 
@@ -421,7 +483,7 @@ class DesignPointPicker:
 
         b = info["best"]
         fig.suptitle(f"Reaction {info['reaction']:.3f}, phi {info['phi']:.3f}   |   eta_ts {b['eta_ts']:.3f}, "
-                     f"psi {info['psi']:.2f}, Zweifel S/R {info['lambda_s']:.2f}/{info['lambda_r']:.2f}   |   {path}",
+                     f"psi {info['psi']:.2f}, Zweifel S/R {info['lambda_s']:.2f}/{info['lambda_r']:.2f}   |   {note}",
                      fontsize=10)
         fig.canvas.draw_idle()
         if show:

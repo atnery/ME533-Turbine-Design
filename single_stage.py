@@ -28,7 +28,7 @@ OUTPUT_NAMES = [
 
 # Blade geometry NOT supplied by the caller is derived from these ratios (preliminary design values)
 DEFAULT_GEOM_STATOR = dict(
-    h_over_c=0.9,           # blade height / chord
+    h_over_c=0.6,           # blade height / chord
     tmax_over_c=0.1279,       # max thickness / chord
     ax_over_c=0.717,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
@@ -38,7 +38,7 @@ DEFAULT_GEOM_STATOR = dict(
 )
 
 DEFAULT_GEOM_ROTOR = dict(
-    h_over_c=0.9,           # blade height / chord
+    h_over_c=0.8,           # blade height / chord
     tmax_over_c=0.2077,       # max thickness / chord
     ax_over_c=0.9166,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height

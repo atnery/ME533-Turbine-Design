@@ -17,8 +17,8 @@ from design_point_picker import DesignPointPicker
 
 # Boundaries
 mdot_core = 30 # Core engine mdot, kg/s
-mdot_cool_s = 1.819 # Cooling mdot for stator, kg/s
-mdot_cool_r = 1.355 # Cooling mdot for rotor, kg/s
+mdot_cool_s = 0 # Cooling mdot for stator, kg/s
+mdot_cool_r = 0 # Cooling mdot for rotor, kg/s
 P01 = 20*(10**5) # Inlet stag. pressure, Pa
 T01 = 1850 # Inlet stag. temperature, K
 r_mean = 0.30 # Arbritaraily chosen value (will change this to approach more reasonable design)
@@ -167,7 +167,7 @@ if not np.any(valid):
 
 # Select the design point with the highest total-to-static efficiency (or any other metric you prefer)
 valid_indices = np.where(valid)[0]
-best_idx = valid_indices[np.argmax(results_dict["eta_ts"][valid])] # Comment this out if picking target point
+best_idx = valid_indices[np.argmax(results_dict["W"][valid])] # Comment this out if picking target point
 
 # Uncomment the following lines to select a design point closest to a target point in the design space
 # target_point = np.array([0.54, 0.74])
@@ -211,6 +211,25 @@ def contour_panel(ax, values, title, label, limits=(), cmap="viridis"):
     ax.set_ylabel("Flow Coefficient ($V_x/U$)")
 
 
+# ---------------------------------------------------------
+# Contour plots: total losses for every meanline condition
+# ---------------------------------------------------------
+# Y is the KO total pressure-loss coefficient (profile + secondary + clearance + trailing edge, shock included in profile)
+# of each row. Each row uses its own reference dynamic pressure, so the two Y values are not added together;
+# the stage-level loss is shown as 1 - eta_ts (what the best-point pick is based on).
+
+fig, loss_axes = plt.subplots(1, 3, figsize=(18, 5))
+
+contour_panel(loss_axes[0], results_dict["Y_s"], "Stator Total Loss Coefficient", "$Y_{stator}$ (KO total)",
+              cmap="magma_r")
+contour_panel(loss_axes[1], results_dict["Y_r"], "Rotor Total Loss Coefficient", "$Y_{rotor}$ (KO total)",
+              cmap="magma_r")
+contour_panel(loss_axes[2], 1 - results_dict["eta_ts"], "Stage Total-to-Static Loss", r"$1 - \eta_{ts}$",
+              cmap="magma_r")
+
+plt.tight_layout()
+plt.show()
+
 fig, axes = plt.subplots(2, 3, figsize=(18, 9))
 
 contour_panel(axes[0, 0], results_dict["lambda_s"], "Stator Zweifel Loading", "Zweifel coefficient",
@@ -253,11 +272,16 @@ design_cfg = dict(
 # You can also click any panel, or type points into the box under the figure at any time.
 POINTS_OF_INTEREST = []          # e.g. [(0.45, 0.50), (0.60, 0.40)]
 
-# Click any panel: exports that design's CSV to "single stage design points" and opens its blades
-picker = DesignPointPicker(fig, list(axes.ravel()), Reac, Phi, np.isfinite(results_dict["eta_tt"]), design_cfg,
-                           points=POINTS_OF_INTEREST)
+# Geometry options for every point you pick (what each combination does: table at the top of design_point_picker.py)
+CONVERGE_GEOMETRY = True         # 1. feed the airfoil's t_max/c, ax/c, te/o back into the meanline until they agree
+MINIMIZE_LOSS = False             # 2. search for the lowest-loss blade geometry (KO Y_s and Y_r, 50/50)
 
-plt.tight_layout(rect=(0, 0.05, 1, 0.97))   # leave room for the point entry box
+plt.tight_layout(rect=(0, 0.05, 1, 0.97))   # leave room for the point entry box (done before the box is added)
+
+# Click any panel (or type a point): runs the meanline <-> airfoil geometry convergence loop and, once converged,
+# writes that design's CSV to "single stage design points" and opens its blades
+picker = DesignPointPicker(fig, list(axes.ravel()), Reac, Phi, np.isfinite(results_dict["eta_tt"]), design_cfg,
+                           points=POINTS_OF_INTEREST, converge=CONVERGE_GEOMETRY, minimize_loss=MINIMIZE_LOSS)
 plt.show()   # close the figure windows to continue to the best-design export below
 
 # Recover the selected design

@@ -16,9 +16,13 @@ from matplotlib.widgets import Button
 TE_MIN_MM = 1.5                        # minimum trailing-edge thickness (structural), mm
 R2_MIN_IN = 0.5 * TE_MIN_MM / 25.4     # TE is a circle of radius R2, so thickness = 2*R2 -> R2 >= 0.75 mm
 
-LE_R_OVER_TMAX = 0.35                  # starting LE radius as a fraction of the meanline t_max
+LE_R_OVER_TMAX = 0.35                  # starting LE radius as a fraction of the meanline t_max (used if le_r_over_c is not given)
+LE_R_OVER_C = 0.06                     # LE radius / chord used by the geometry iteration (independent of any assumed t_max)
 DB1_DEFAULT = 50                       # starting LE wedge angle [deg] (same as the original script)
-LE_TANGENT_MAX = 80                    # the LE wedge is narrowed so the surface tangents stay within +/-80 deg of axial
+DB1_MIN = 10                           # thinnest LE wedge allowed [deg]
+LE_TANGENT_MAX = 70                    # the LE wedge is narrowed so the suction-side tangent (B1 + dB1/2) stays below this [deg]
+STAGGER_MODE = "arc"                   # "arc": stagger = (B2 - B1)/2 (circular-arc camber), ax/c is an OUTPUT
+                                       # "axial_chord": stagger is solved so ax/c equals the meanline's value (old behaviour)
 DB2_DEFAULT = 2                        # starting TE wedge angle [deg] (same as the original script)
 
 
@@ -146,35 +150,63 @@ def read_design_csv(path):
     return design
 
 
-def blade_inputs(design, row="stator", te_over_o=None):
+def blade_inputs(design, row="stator", te_over_o=None, tmax=None, stagger=None, gamma_offset=0.0, dB1=None,
+                 le_r_over_c=None):
     """Starting airfoil() inputs for one blade row ("stator" or "rotor") of a design from read_design_csv().
 
     From the CSV: inlet/exit angle, pitch, chord, axial chord, t_max.
     Chosen here:
       Bg    = exit flow angle, so the throat is o = s*cos(exit angle), the same estimate the meanline t/o uses
-      R1    = LE_R_OVER_TMAX * t_max
+      R1    = LE_R_OVER_TMAX * t_max (or the `tmax` argument [in], so an iterated t_max does not feed back into the LE)
       R2    = from the meanline te/o if given (te_over_o * o / 2), never below the 1.5 mm minimum
-      gamma = stagger that reproduces the CSV axial chord (including the LE/TE radii)
-      dB1   = 50 deg, narrowed for high inlet angles (the suction-side tangent at the LE is B1 + dB1/2,
-              so a 65 deg inlet with a 50 deg wedge would point the surface past vertical)
+      gamma = stagger angle, by `stagger` (default STAGGER_MODE):
+                "arc"          (B2 - B1)/2 + gamma_offset   -> the airfoil's ax/c is a result, not forced
+                "axial_chord"  solved so the airfoil reproduces the CSV axial chord (including the LE/TE radii)
+      dB1   = `dB1` if given, else 50 deg narrowed for high inlet angles (the suction-side tangent at the LE is
+              B1 + dB1/2, so a 65 deg inlet with a 50 deg wedge would point the surface past vertical)
+      R1    = le_r_over_c * c if given
     """
     b = {k: v[row] for k, v in design["blade"].items()}
     B1 = b["ANG IN"] or 0.0
     B2 = b["ANG OUT"]
-    s, c, bz, tmax = b["PITCH"], b["CHORD"], b["AX CHORD"], b["TMAX"]
+    s, c, bz = b["PITCH"], b["CHORD"], b["AX CHORD"]
+    tmax = tmax if tmax is not None else b["TMAX"]
 
     Bg = B2
-    R1 = LE_R_OVER_TMAX * tmax
+    R1 = le_r_over_c * c if le_r_over_c else LE_R_OVER_TMAX * tmax
     o_est = s * np.cos(np.radians(Bg))
     R2 = max(R2_MIN_IN, 0.5 * te_over_o * o_est) if te_over_o else R2_MIN_IN
 
-    cos_gamma = (bz - R1 * (1 - np.cos(np.radians(B1))) - R2 * (1 - np.cos(np.radians(B2)))) / c
-    gamma = float(np.degrees(np.arccos(np.clip(cos_gamma, -1, 1))))
+    if (stagger or STAGGER_MODE) == "arc":
+        gamma = float(np.clip((B2 - B1) / 2 + gamma_offset, 0.0, 85.0))
+    else:
+        cos_gamma = (bz - R1 * (1 - np.cos(np.radians(B1))) - R2 * (1 - np.cos(np.radians(B2)))) / c
+        gamma = float(np.degrees(np.arccos(np.clip(cos_gamma, -1, 1))))
 
-    dB1 = max(10.0, min(DB1_DEFAULT, 2 * (LE_TANGENT_MAX - abs(B1))))
+    if dB1 is None:
+        dB1 = max(float(DB1_MIN), min(DB1_DEFAULT, 2 * (LE_TANGENT_MAX - abs(B1))))
 
     return dict(B1=float(B1), B2=float(B2), Bg=float(Bg), s=float(s), c=float(c), gamma=gamma,
                 R1=float(R1), dB1=dB1, R2=float(R2), dB2=DB2_DEFAULT)
+
+
+def passage_widening(params):
+    """Separation proxy: how much the passage widens on its way to the throat, as a fraction of the throat width.
+    A turbine passage should narrow steadily toward the throat; widening means diffusion (a hump / adverse gradient)."""
+    pw = np.asarray(params["p_width"])
+    i = int(np.argmin(pw))
+    increases = np.clip(np.diff(pw[:i + 1]), 0, None)
+    return float(increases.sum() / pw[i])
+
+
+def save_designer_json(path, inputs, params=None):
+    """Write airfoil inputs in the interactive designer's Save format, so its File/Load box opens them directly."""
+    keys = ("B1", "B2", "Bg", "s", "c", "gamma", "R1", "dB1", "R2", "dB2")
+    design = {"Inputs": {k: float(inputs[k]) for k in keys},
+              "Params": {k: round(float(v), 4) for k, v in (params or {}).items() if k != "p_width"},
+              "Points": {}}
+    with open(path, "w") as f:
+        json.dump(design, f, indent=2)
 
 
 # ---------------------------------------------------------------------------------------------
