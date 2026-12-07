@@ -17,14 +17,13 @@ from design_point_picker import DesignPointPicker
 
 # Boundaries
 mdot_core = 30 # Core engine mdot, kg/s
-mdot_cool_s = 0 # Cooling mdot for stator, kg/s
-mdot_cool_r = 0 # Cooling mdot for rotor, kg/s
+mdot_cool_s = 1.37 # Cooling mdot for stator, kg/s
+mdot_cool_r = 0.913 # Cooling mdot for rotor, kg/s
 P01 = 20*(10**5) # Inlet stag. pressure, Pa
 T01 = 1850 # Inlet stag. temperature, K
-r_mean = 0.30 # Arbritaraily chosen value (will change this to approach more reasonable design)
+r_mean = 0.28 # Arbritaraily chosen value (will change this to approach more reasonable design)
 PR = 4.1                                        # P01/P3 (held fixed)
 AN2_LIMIT = 3.2e7                               # structural limit on A*N^2 [m^2 rpm^2], applied at stations 1, 2 and 3
-M_inlet = 0.25 # Inlet mach number (arbritrary)
 T3_min = T01 / (PR**(0.3/1.3)) # Minimum possible exit temperature (isentropic expansion to P3 = P01/PR)
 
 # Target Speed
@@ -33,8 +32,8 @@ U_target = 490 # Target blade rotational speed, m/s
 ### Computations
 
 # Sweep ranges
-reac_vec = np.linspace(0.1, 0.9, 21) # Range of reaction values to sweep over
-phi_vec = np.linspace(0.2, 0.8, 21) # Range of stator flow coefficient values to sweep over
+reac_vec = np.linspace(0.1, 0.9, 50) # Range of reaction values to sweep over
+phi_vec = np.linspace(0.4, 0.8, 50) # Range of stator flow coefficient values to sweep over
 
 # Generate all design point combinations
 Reac, Phi = np.meshgrid(reac_vec, phi_vec)
@@ -48,12 +47,16 @@ output_names = [
     "A1", "A2", "A3", "h1", "h2", "h3",
     "Y_s", "Y_r", "alpha2", "beta2", "beta3",
     "M2", "M2R", "M3", "M3R",
-    "P2", "T2", "T3", "P02", "T02", "alpha3",
-    "N_rpm",
+    "P2", "T2", "T3", "P02", "T02", 
+    "T02R", "T03R", "P02R", "P03R", 
+    "alpha3",
+    "N_rpm", "U_rotor",
     "r_hub1", "r_tip1",
     "r_hub2", "r_tip2",
     "r_hub3", "r_tip3",
-    "AN2_1", "AN2_2", "AN2_3", "sc_op_s", "sc_opt_r", "psi", "lambda_s","lambda_r"
+    "AN2_1", "AN2_2", "AN2_3", 
+    "sc_opt_s", "sc_opt_r", "psi", 
+    "lambda_s","lambda_r"
 ]
 
 # Preallocate storage
@@ -167,12 +170,12 @@ if not np.any(valid):
 
 # Select the design point with the highest total-to-static efficiency (or any other metric you prefer)
 valid_indices = np.where(valid)[0]
-best_idx = valid_indices[np.argmax(results_dict["W"][valid])] # Comment this out if picking target point
+# best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])] # Comment this out if picking target point
 
 # Uncomment the following lines to select a design point closest to a target point in the design space
-# target_point = np.array([0.54, 0.74])
-# distances = np.linalg.norm(design_points[valid] - target_point, axis=1)
-# best_idx = valid_indices[np.argmin(distances)]
+target_point = np.array([0.475, 0.75])
+distances = np.linalg.norm(design_points[valid] - target_point, axis=1)
+best_idx = valid_indices[np.argmin(distances)]
 
 # ---------------------------------------------------------
 # Contour plots: Zweifel loading, stage loading and blade count
@@ -187,7 +190,7 @@ BLADE_LIMIT = 80                # maximum blade count, both rows
 # chord = h / (h/c), pitch = chord * (s/c), N = ceil(2*pi*r_mean / pitch)
 chord_s_all = results_dict["h2"] / DEFAULT_GEOM_STATOR["h_over_c"]   # stator chord from exit height
 chord_r_all = results_dict["h3"] / DEFAULT_GEOM_ROTOR["h_over_c"]    # rotor chord from exit height
-blades_s_all = np.ceil(2 * np.pi * r_mean / (chord_s_all * results_dict["sc_op_s"]))
+blades_s_all = np.ceil(2 * np.pi * r_mean / (chord_s_all * results_dict["sc_opt_s"]))
 blades_r_all = np.ceil(2 * np.pi * r_mean / (chord_r_all * results_dict["sc_opt_r"]))
 
 best_reac, best_phi = design_points[best_idx]   # selected design, marked with a star on every map
@@ -554,10 +557,9 @@ blade_rows = [
 # 7. Create stage results
 # ---------------------------------------------------------
 
-mdot_stator = mdot_core - mdot_cool_r - mdot_cool_s # Inlet stator mass flow, kg/s
-mdot_rotor = mdot_stator + mdot_cool_s # Flow rate through rotor that generates power, kg/s
-
-U_tip = U_target * rt3 / r_mean
+mdot_stator_inlet = mdot_core
+mdot_stator_exit = mdot_core + mdot_cool_s
+mdot_rotor_exit = mdot_core + mdot_cool_s + mdot_cool_r
 
 stage_rows = [
     ["STAGE RESULTS", "UNITS", "VALUE"],
@@ -568,17 +570,17 @@ stage_rows = [
     ["ZWEIFEL LOADING STATOR", "-", fmt(lambda_s)],
     ["ZWEIFEL LOADING ROTOR", "-", fmt(lambda_r)],
 
-    ["U", "M/S", fmt(U_target)],
-    ["U TIP", "M/S", fmt(U_tip)],
+    ["U", "M/S", fmt(U_target), fmt(sol["U_rotor"])],
 
     ["DH0", "J/KG", fmt(W)],
-    ["POWER", "KW", fmt(mdot_rotor*W/1000)],
+    ["POWER", "KW", fmt(mdot_stator_exit*W/1000)],
 
     ["MDOT CORE", "KG/S", fmt(mdot_core)],
     ["MDOT COOL STATOR", "KG/S", fmt(mdot_cool_s)],
     ["MDOT COOL ROTOR", "KG/S", fmt(mdot_cool_r)],
-    ["MDOT STATOR", "KG/S", fmt(mdot_stator)],
-    ["MDOT ROTOR", "KG/S", fmt(mdot_rotor)],
+    ["MDOT STATOR", "KG/S", fmt(mdot_stator_inlet)],
+    ["MDOT ROTOR", "KG/S", fmt(mdot_stator_exit)],
+    ["MDOT EXIT", "KG/S", fmt(mdot_rotor_exit)],
 
     ["T01", "K", fmt(T01)],
     ["P01", "PA", fmt(P01)],

@@ -1,19 +1,20 @@
-#dailey m* method for internal cooling. Film cooling isn't explicitly considered but it has an assumed presence
+# Single-stage cooled HPT: preliminary coolant flow (Dailey m* method)
+# Reads the meanline results CSV from single_stage.py
 # Stations: 1 stator inlet, 2 stator exit / rotor inlet, 3 rotor exit
-
+# Row 0 = stator (NGV), row 1 = rotor. SI units, K
+# Refs: Dailey VKI LS 2000-03 Eqs 1-6, Figs 15, 16, 25
 
 import math
 from CoolProp.CoolProp import PropsSI
 
-CSV_FILE = "single_stage_optimum.csv"
-IN = 0.0254 # in2m
+CSV_FILE = "best_single_stage_turbine_design.csv"
+IN = 0.0254 # in -> m
 
-# read meanline CSV -------------------------------
+# ---------------- read meanline CSV ----------------
 station = {} # [st1, st2, st3]
 blade = {} # [stator, rotor]
 stage = {} # single value
 section = ""
-
 f = open(CSV_FILE)
 for line in f:
     parts = line.strip().split(",")
@@ -37,18 +38,19 @@ for line in f:
         stage[label] = vals[0]
 f.close()
 
-# from meanline ----------------
+# ---------------- from meanline ----------------
 T01 = stage["T01"] # stage inlet T0 [K]
 P01 = stage["P01"] # stage inlet P0 [Pa]
-mdot = stage["MDOT CORE"] # core flow [kg/s]
+mdot = stage["MDOT STATOR"] # core flow into stator [kg/s]
+mc_meanline = [stage["MDOT COOL STATOR"], stage["MDOT COOL ROTOR"]] # coolant assumed in meanline [kg/s]
 U = stage["U"] # mean blade speed [m/s]
 dh0 = stage["DH0"] # stage work [J/kg]
 T03 = station["T0"][2] # rotor exit T0 [K]
 cp_g = dh0 / (T01 - T03) # gas cp matching meanline work
 Ctheta2 = station["CTHETA"][1] # rotor inlet swirl [m/s]
-eta_uncooled = stage["ETA TT"] # uncooled eta_tt
+eta_uncooled = stage["ETA TT"] # meanline eta_tt (no Hartsel loss)
 
-# cycle assumptions ---------------- i dontt fuckin know man...
+# ---------------- cycle assumptions (set yours) ----------------
 P_amb = 101325.0 # [Pa]
 T_amb = 288.15 # [K]
 dP_comb = 0.04 # combustor P0 loss fraction
@@ -56,19 +58,24 @@ eta_poly = 0.90 # compressor polytropic eff
 P_cd = P01 / (1.0 - dP_comb) # compressor delivery P0
 T_cd = T_amb * (P_cd / P_amb) ** (0.4 / (1.4 * eta_poly)) # compressor delivery T0 = coolant source
 
-OTDF = 0.30 # stator peak factor, dailey: 0.25-0.50
-RTDF = 0.20 # rotor radial factor, dailey: ~0.20
-
-# assume we don't have pre swirl for rotor cooling
+OTDF = 0.30 # stator peak factor, 0.25-0.50
+RTDF = 0.20 # rotor radial factor, ~0.20
 Up = 0.0 # disc speed at pre-swirl radius [m/s], 0 = none
 Cth_p = 0.0 # pre-swirl nozzle swirl [m/s]
 
-# per row [stator, rotor] ----------------
+# ---------------- per row [stator, rotor] ----------------
 name = ["Stator (NGV)", "Rotor"]
 N = [blade["BLADES"][0], blade["BLADES"][1]]
 chord = [blade["CHORD"][0] * IN, blade["CHORD"][1] * IN]
-span = [0.5 * (blade["H INLET"][0] + blade["H EXIT"][0]) * IN,
-        0.5 * (blade["H INLET"][1] + blade["H EXIT"][1]) * IN] # mean of inlet/exit height
+span = [0.0, 0.0]
+for i in range(2):
+    h_in = blade["H INLET"][i]
+    h_out = blade["H EXIT"][i]
+    if h_in is None: # blank in blade table -> station height
+        h_in = station["HEIGHT"][i]
+    if h_in is None: # still blank -> annulus area / (pi * D_mean)
+        h_in = station["AREA"][i] / (math.pi * station["D MEAN"][i])
+    span[i] = 0.5 * (h_in + h_out) * IN # mean of inlet/exit height
 V_exit = [station["C"][1], station["W"][2]] # stator C2, rotor W3
 rho_ex = [station["RHO"][1], station["RHO"][2]]
 T_ex = [station["T"][1], station["T"][2]] # static, for properties
@@ -89,7 +96,7 @@ share = [[2.5, 0.75, 1.75, 0.75, 1.5, 1.375, 2.75],
 Mreg = [[0.075, 0.275, 0.5, 0.95, 0.1, 0.3, 0.875],
         [0.075, 0.275, 0.5, 0.95, 0.3, 0.3, 0.875]]
 
-# calculation ----------------
+# ---------------- calculation ----------------
 dT_comb = T01 - T_cd
 cp_c = PropsSI("C", "T", T_cd, "P", P_cd, "Air")
 mc_row = [0.0, 0.0]
@@ -191,4 +198,12 @@ print("  T02 mixed = %.1f K" % T02mix)
 print("  mdot exit = %.3f kg/s" % m_exit)
 print("  T03 mixed = %.1f K" % T03mix)
 print("  d(eta) stage = %.4f" % deta_stage)
-print("  eta_tt cooled = %.4f (uncooled %.4f)" % (eta_uncooled - deta_stage, eta_uncooled))
+print("  eta_tt cooled = %.4f (meanline %.4f)" % (eta_uncooled - deta_stage, eta_uncooled))
+
+# check against coolant assumed in meanline
+print("---- MEANLINE CHECK ----")
+for i in range(2):
+    diff = mc_row[i] - mc_meanline[i]
+    print("  %s: calc %.3f kg/s, meanline %.3f kg/s, diff %+.3f kg/s" % (name[i], mc_row[i], mc_meanline[i], diff))
+print("  rotor flow: calc %.3f, meanline %.3f kg/s" % (m_after_stator, stage["MDOT ROTOR"]))
+print("  exit flow: calc %.3f, meanline %.3f kg/s" % (m_exit, stage["MDOT EXIT"]))
