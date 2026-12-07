@@ -27,7 +27,7 @@ AN2_LIMIT = 3.2e7                               # structural limit on A*N^2 [m^2
 T3_min = T01 / (PR**(0.3/1.3)) # Minimum possible exit temperature (isentropic expansion to P3 = P01/PR)
 
 # Target Speed
-U_target = 490 # Target blade rotational speed, m/s
+U_target = 500 # Target blade rotational speed, m/s
 
 ### Computations
 
