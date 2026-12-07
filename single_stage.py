@@ -42,7 +42,7 @@ DEFAULT_GEOM_STATOR = dict(
 )
 
 DEFAULT_GEOM_ROTOR = dict(
-    h_over_c=0.7,           # blade height / chord
+    h_over_c=0.70,           # blade height / chord
     tmax_over_c=0.2077,       # max thickness / chord
     ax_over_c=0.9166,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
