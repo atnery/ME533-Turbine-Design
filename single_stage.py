@@ -17,12 +17,16 @@ OUTPUT_NAMES = [
     "A1", "A2", "A3", "h1", "h2", "h3",
     "Y_s", "Y_r", "alpha2", "beta2", "beta3",
     "M2", "M2R", "M3", "M3R",
-    "P2", "T2", "T3", "P02", "T02", "alpha3",
-    "N_rpm",
+    "P2", "T2", "T3", "P02", "T02", 
+    "T02R", "T03R", "P02R", "P03R", 
+    "alpha3",
+    "N_rpm", "U_rotor",
     "r_hub1", "r_tip1",
     "r_hub2", "r_tip2",
     "r_hub3", "r_tip3",
-    "AN2_1", "AN2_2", "AN2_3", "sc_op_s", "sc_opt_r", "psi", "lambda_s","lambda_r","sol"
+    "AN2_1", "AN2_2", "AN2_3", 
+    "sc_opt_s", "sc_opt_r", "psi", 
+    "lambda_s","lambda_r", "sol"
 ]
 
 
@@ -38,7 +42,7 @@ DEFAULT_GEOM_STATOR = dict(
 )
 
 DEFAULT_GEOM_ROTOR = dict(
-    h_over_c=0.8,           # blade height / chord
+    h_over_c=0.7,           # blade height / chord
     tmax_over_c=0.2077,       # max thickness / chord
     ax_over_c=0.9166,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
@@ -109,28 +113,29 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     Returns a dict of results, or None if the pass is non-physical / not converged.
     """
 
-    g = gamma / (gamma - 1) # Compute g, common exponent for isentropic relations
+    g1 = gamma / (gamma - 1) # Compute g, common exponent for isentropic relations
     Cp_avg = (Cp1 + Cp3) / 2 # Average specific heat for the stage
     V2x = V1 # Constant axial velocity across stator
-    V3x = V2x*1.25 # Accelerated flow across rotor so increase in velocity by 10%
+    V3x = V2x*1.20 # Accelerated flow across rotor so increase in velocity by 10%
     W2x = V2x 
     T02 = T01 # Adiabatic stator exit total temperature (K)
 
     # Actual work from assumed total-static efficiency (n_th relative to isentropic drop T01 -> T3s)
-    T03 = T01 - n_th * (T01 - T3s)
-    W = Cp_avg * (T01 - T03)
+
+    T03 = T01 - n_th * (T01 - T3s) # Stagnation temperature at rotor exit based on total-static (cycle thermal) efficiency
+    W = Cp_avg * (T01 - T03)  # Actual work done by the stage (J/kg)
 
     # Static exit temperature depends on exit swirl (Euler work) -> small fixed-point on T3
-    T3 = T3s
+    T3 = T3s # Initial guess for rotor exit static temperature (K)
     for _ in range(MAX_ITER): # Outer loop to converge T3 based on Euler work and reaction
 
-        T2 = T3 + reac * W / Cp_avg                  # stator exit static T from reaction
+        T2 = T3 + reac * W / Cp_avg # stator exit static T from reaction
         if T2 >= T02:
             return None
-        Cp2 = PropsSI('C', 'T', T2, 'P', P1, fld) # Update stator exit specific heat
 
         # Stator kinematics
-        V2 = (2 * Cp2 * (T02 - T2)) ** 0.5 # Total velocity at stator exit
+        V2 = (2 * Cp_avg * (T02 - T2)) ** 0.5 # Total velocity at stator exit
+
         if V2 <= V2x:
             return None
         V2t = (V2**2 - V2x**2) ** 0.5 # Tangential velocity at stator exit
@@ -139,7 +144,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
         W2 = (W2t**2 + W2x**2) ** 0.5 # Relative velocity at stator exit
         beta2 = np.degrees(np.arctan(W2t / W2x)) # Relative flow angle at stator exit
 
-        # Rotor exit kinematics from Euler work: W = U*(V2t - V3t)
+        # Rotor exit kinematics from Euler work equation: W = U*(V2t - V3t)
         V3t = V2t - W / U # Tangential velocity at rotor exit
         V3 = (V3x**2 + V3t**2) ** 0.5  # Total velocity at rotor exit
         W3t = V3t - U # Relative tangential velocity at rotor exit
@@ -151,15 +156,19 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
             T3 = T3_new
             break
         T3 = T3_new
+
+        Cp3 = PropsSI('C', 'T', T3, 'P', P3, fld) # Update rotor exit specific heat
+        gamma3 = (Cp3 / (Cp3 - R)) # Rotor exit gamma
+        g3 = gamma3 / (gamma3 - 1) # Rotor exit g
     else:
         return None
     T2 = T3 + reac * W / Cp_avg # Update T2 based on the converged T3
 
-    sc_opt_1 = sc_opt_func(0,alpha2) # Optimum stator blade pitch / chord ratio
+    sc_opt_1 = 1.15*sc_opt_func(0,alpha2) # Optimum stator blade pitch / chord ratio
     geom_s["s_over_c"] = sc_opt_1
     lambda_s = zweifel_func(0,alpha2,sc_opt_1) # Zweifel loading coefficient for stator
 
-    sc_opt_2 = 0.85*sc_opt_func(beta2,beta3) # Optimum rotor blade pitch / chord ratio, Slight decrease of optimum value to control blade count and Zweifel
+    sc_opt_2 = sc_opt_func(beta2,beta3) # Optimum rotor blade pitch / chord ratio, Slight decrease of optimum value to control blade count and Zweifel
     geom_r["s_over_c"] = sc_opt_2
     lambda_r = zweifel_func(beta2,beta3,sc_opt_2) # Zweifel loading coefficient for rotor
 
@@ -182,13 +191,18 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
 
         T1 = T01 - V1**2 / (2 * Cp1) # Static temperature at stator inlet, K
 
-        P02_guess = P2 * (T02 / T2) ** g # Stagnation pressure at stator exit (guess)
+        # Updated stator exit thermodynamic properties based on guessed P2
+        Cp2 = PropsSI('C', 'T', T2, 'P', P2, fld) # Specific heat at stator exit
+        gamma2 = (Cp2 / (Cp2 - R)) # Stator exit gamma
+        g2 = gamma2 / (gamma2 - 1) # Stator exit g
+
+        P02_guess = P2 * (T02 / T2) ** g2 # Stagnation pressure at stator exit (guess)
         Y_s_all = _ko_Y('stator', V1, 0.0, V2, alpha2, P01, P1, P02_guess, P2,
                         T1, T2, rho2, mu2, h2, r_tip2, r_hub2,
                         gamma, R, geom_s, 0.0, loss_select) #  KO stator loss coefficient (dh0 unused for a stator)
         Y_s = Y_s_all[0]
         P02 = (P01 + Y_s * P2) / (1 + Y_s)           # from Y = (P01-P02)/(P02-P2)
-        P2_new = P02 / ((T02 / T2) ** g)                # static P2 consistent with actual V2
+        P2_new = P02 / ((T02 / T2) ** g2)                # static P2 consistent with actual V2
         if abs(P2_new - P2) / P2 < TOL_P2:
             P2 = P2_new
             converged = True
@@ -199,21 +213,14 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
 
     # Rotor: relative total conditions and KO rotor losses (relative frame)
     T02R = T2 + W2**2 / (2 * Cp2)
-    P02R = P2 * (T02R / T2) ** g
+    P02R = P2 * (T02R / T2) ** g2
     T03R = T3 + W3**2 / (2 * Cp3)
-    P03R_guess = P3 * (T03R / T3) ** g
+    P03R_guess = P3 * (T03R / T3) ** g3 # Guess stagnation pressure at rotor exit (relative frame, isentropic definition)
 
     rho3 = PropsSI('D', 'T', T3, 'P', P3, fld)
     mu3 = PropsSI('V', 'T', T3, 'P', P3, fld)
+
     A3 = mdot_total_3/ (rho3 * V3x)
-
-    # Rotor blade sizing
-    # residual3 = lambda x: blade_dim_func(x,r_mean) - A3
-    # sol = root_scalar(residual3,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A3
-    # h3 = 2*sol.root
-
-    # r_tip3 = r_mean + h3/2
-    # r_hub3 = r_mean - h3/2
 
     r_tip3 = r_tip2 # Flat tip from stator - rotor blade (only hub contour changes)
     r_hub3 = ((np.pi*r_tip3**2 - A3)/(np.pi))**0.5 # Radius of hub at rotor exit, m
@@ -224,7 +231,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
                     T2, T3, rho3, mu3, h3, r_tip3, r_hub3, gamma, R, geom_r, W, loss_select)   # dh0 = rotor work = stage work W
     Y_r = Y_r_all[0]
     P03R = (P02R + Y_r * P3) / (1 + Y_r)
-    P3_calc = P03R / (T03R / T3) ** g                 # exit static pressure implied by losses
+    P3_calc = P03R / (T03R / T3) ** g3       # exit static pressure implied by losses
 
     # Mach numbers (absolute and relative) at stator exit (station 2) and rotor exit (station 3)
     a2 = PropsSI('A', 'T', T2, 'P', P2, 'Air')   # speed of sound at station 2
@@ -232,15 +239,21 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     M2, M2R = V2 / a2, W2 / a2     # stator exit: absolute, relative
     M3, M3R = V3 / a3, W3 / a3     # rotor exit: absolute, relative
 
+    # Update U, and recompute work
+    U_stator = U
+    N_rpm = 60.0 * U_stator / (2 * np.pi * r_mean)  # single shaft speed [rpm]
+    U_rotor = 2 * np.pi * ((r_hub3 + r_tip3)/2) * N_rpm / 60.0
+    W = U_stator * V2t - U_rotor * V3t  # Update work based on actual tangential velocities at stator and rotor
+
     # Stage loading
-    psi = W/(U**2)
+    psi = W/(U_rotor**2)
 
     return dict(T03=T03, W=W, T2=T2, T3=T3, P2=P2, P02=P02, P3_calc=P3_calc,
                 A2=A2, A3=A3, h2=h2, h3=h3, Y_s=Y_s, Y_r=Y_r,
                 alpha2=alpha2, beta2=beta2, beta3=beta3,
                 M2=M2, M2R=M2R, M3=M3, M3R=M3R, T02=T02, alpha3=alpha3,
                 P02R=P02R, T02R=T02R, P03R=P03R, T03R=T03R, Y_s_all=Y_s_all, Y_r_all=Y_r_all,sc_opt_s=sc_opt_1,sc_opt_r=sc_opt_2,psi=psi,
-                lambda_s=lambda_s,lambda_r=lambda_r)
+                lambda_s=lambda_s,lambda_r=lambda_r,U_rotor=U_rotor,r_hub2=r_hub2,r_tip2=r_tip2,r_hub3=r_hub3,r_tip3=r_tip3,N_rpm=N_rpm)
 
 # Function to calculate the exit flow conditions of a single-stage turbine using the Kacker-Okapuu loss model
 
@@ -283,11 +296,13 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
     R = 287.05
     Cp1 = PropsSI('C', 'T', T01, 'P', P01, fld) # Specific heat at constant pressure (J/(kg*K))
     gamma = Cp1 / (Cp1 - R) # Ratio of specific heats
+    g1 = gamma / (gamma - 1) # Compute g, common exponent for isentropic relations
 
+    # For cooling we assume that flow is added after each blade row, instead of taken from the core
     mdot_cool = mdot_cool_s + mdot_cool_r # Total cooling mdot, kg/s
-    mdot_total_1 = mdot_core - mdot_cool # Total core mdot entering stator (Station 1), kg/s
+    mdot_total_1 = mdot_core # Total core mdot entering stator (Station 1), kg/s
     mdot_total_2 = mdot_total_1 + mdot_cool_s # Total core mdot exiting stator (Station 2), kg/s
-    mdot_total_3 = mdot_total_2 + mdot_cool_r # Total core mdot exiting rotor (Station 3), kg/s
+    mdot_total_3 = mdot_core + mdot_cool # Total core mdot exiting rotor (Station 3), kg/s
 
     # Inlet conditions
     if phi is not None:
@@ -297,38 +312,38 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
             return nan_out
         M_inlet = V1 / np.sqrt(gamma * R * T1)
     T1 = T01 / (1 + (gamma - 1) / 2 * M_inlet ** 2)
-    P1 = P01 / (1 + (gamma - 1) / 2 * M_inlet ** 2) ** (gamma / (gamma - 1))
-    # V1 = M_inlet * np.sqrt(gamma * R * T1)
+    P1 = P01 / (1 + (gamma - 1) / 2 * M_inlet ** 2) ** (g1)
 
     # Isentropic exit temperature
     T3s = T01 * (P3 / P01) ** ((gamma - 1) / gamma)
     Cp3 = PropsSI('C', 'T', T3s, 'P', P3, fld)
 
+    # Arguments for the _evaluate function, which performs one full pass of the stage for a given assumed efficiency n_th
     args = (T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
             mdot_total_2, mdot_total_3, r_mean, geom_s, geom_r, loss_select) # Aruments for _evaluate
 
     def err(n): # Evaluate the relative error in exit static pressure for a given assumed efficiency n_th
         try:
-            res = _evaluate(n, *args)
+            result = _evaluate(n, *args) # Evaluate the stage for the given efficiency n_th
         except Exception:      # KO model raised (invalid inputs) -> treat as non-physical
             if debug:          # debug=True prints the real error instead of silently returning NaN
                 traceback.print_exc()
             return None, None
-        if res is None:
+        if result is None:
             return None, None
-        return (res['P3_calc'] - P3) / P3, res
+        return (result['P3_calc'] - P3) / P3, result
 
     # ---------------- OUTER LOOP: bisection on n_th ----------------
     lo, hi = 0.50, 0.99 # Minimum and maximum stage total - static efficiency to consider
-    e_lo, _ = err(lo)
-    e_hi, _ = err(hi)
-    if e_lo is None or e_hi is None or e_lo * e_hi > 0:
+    e_lo, _ = err(lo) # Runs the _evaluate function for the lower bound of efficiency
+    e_hi, _ = err(hi) # Runs the _evaluate function for the upper bound of efficiency
+    if e_lo is None or e_hi is None or e_lo * e_hi > 0: # Checks if the error at the lower and upper bounds have the same sign or if either is None
         return nan_out
 
     sol = None
     for _ in range(MAX_ITER): # Outer loop to converge on the assumed stage efficiency n_th
-        mid = 0.5 * (lo + hi)
-        e_mid, res = err(mid)
+        mid = 0.5 * (lo + hi) # Definies the midpoint of the lower and upper bounds of efficiency
+        e_mid, res = err(mid) # Runs the _evaluate function for the midpoint of efficiency
         if e_mid is None:
             return nan_out
         if abs(e_mid) < TOL_P3:
@@ -354,19 +369,18 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
 
     A2, A3 = sol['A2'], sol['A3']                    # stator exit / rotor exit annulus areas
     h2, h3 = sol['h2'], sol['h3']                    # stator / rotor blade heights
-    
-    r_tip2 = r_mean + h2/2                           # stator tip radius
-    r_hub2 = r_mean - h2/2                           # stator hub radius
-    
-    r_tip3 = r_tip2                                  # rotor tip radius
-    r_hub3 = r_tip3 - h3                             # rotor hub radius (assuming only hub contour changes from stator to rotor)
+    r_hub2 = sol['r_hub2']                                  # stator hub radius
+    r_tip2 = sol['r_tip2']                                  # stator tip radius
+    r_hub3 = sol['r_hub3']                                  # rotor hub radius
+    r_tip3 = sol['r_tip3']                                  # rotor tip radius
+    N_rpm = sol['N_rpm']       # single shaft speed [rpm]
 
-    N_rpm = 60.0 * U / (2 * np.pi * r_mean)         # single shaft speed [rpm]
     AN2_1, AN2_2, AN2_3 = A1 * N_rpm**2, A2 * N_rpm**2, A3 * N_rpm**2   # [m^2 rpm^2]
-    sol.update(A1=A1, N_rpm=N_rpm, AN2_1=AN2_1, AN2_2=AN2_2, AN2_3=AN2_3, T1=T1, P1=P1, V1=V1)
+    sol.update(A1=A1, AN2_1=AN2_1, AN2_2=AN2_2, AN2_3=AN2_3, T1=T1, P1=P1, V1=V1)
+
     if AN2_max is not None:
         over = [(name, val) for name, val in (("stator inlet", AN2_1), ("stator exit", AN2_2), ("rotor exit", AN2_3))
-                if val > AN2_max]
+                if val > AN2_max] # Sets binary variable over to 1 if AN_max is exceeded at any station, otherwise 0
         if over:
             if debug:
                 print("Design omitted: AN2 limit " + f"{AN2_max:.3e}" + " exceeded at " +
@@ -375,16 +389,37 @@ def single_stage_turbine(T01, P01, P3, mdot_core, mdot_cool_s, mdot_cool_r, reac
 
     # ---------------- Outputs ----------------
     T03, W, T3 = sol['T03'], sol['W'], sol['T3']
-    Cp_avg = (Cp1 + Cp3) / 2
-    P03 = P3 * (T03 / T3) ** (gamma / (gamma - 1))
+
+    Cp3 = PropsSI('C', 'T', T3, 'P', P3, fld) # Update rotor exit specific heat
+    gamma3 = (Cp3 / (Cp3 - R)) # Rotor exit gamma
+    g3 = gamma3 / (gamma3 - 1) # Rotor exit g
+    P03 = P3 * (T03 / T3) ** g3   # exit total pressure implied by losses
     sol['P03'] = P03   # keep the exit total pressure in the results dict too
 
-    eta_tt = W / (Cp_avg * T01 * (1 - (P03 / P01) ** ((gamma - 1) / gamma)))
-    eta_ts = W / (Cp_avg * T01 * (1 - (P3 / P01) ** ((gamma - 1) / gamma)))
+    a3s = PropsSI('A', 'T', T3s, 'P', P3, fld) # speed of sound at rotor exit isentropic static conditions
 
-    return (T03, P03, eta_tt, eta_ts, W, A1, sol['A2'], sol['A3'], h1, sol['h2'], sol['h3'],
+    s01 = PropsSI('S','T',T01,'P',P01,fld)
+    T3s = PropsSI('T','S',s01,'P',P3,fld)
+    h01 = PropsSI('H', 'T', T01, 'P', P01, fld) # Update inlet enthalpy
+    h03 = PropsSI('H', 'T', T03, 'P', P03, fld) # Update rotor exit enthalpy
+    h3s = PropsSI('H', 'T', T3s, 'P', P3, fld) # Update rotor exit isentropic enthalpy
+    h03ss = PropsSI('H','S',s01,'P',P03,fld)
+    eta_tt = (h01 - h03)/(h01 - h03ss)
+    
+    eta_tt = (h01 - h03) / (h01 - h03ss) # Total-to-total efficiency
+    eta_ts = (h01 - h03) / (h01 - h3s) # Total-to-static efficiency
+
+    return (T03, P03, eta_tt, eta_ts, W, 
+            A1, sol['A2'], sol['A3'], h1, sol['h2'], sol['h3'],
             sol['Y_s'], sol['Y_r'], sol['alpha2'], sol['beta2'], sol['beta3'],
             sol['M2'], sol['M2R'], sol['M3'], sol['M3R'],
-            sol['P2'], sol['T2'], sol['T3'], sol['P02'], sol['T02'], sol['alpha3'],
-            N_rpm, r_hub1, r_tip1, r_hub2, r_tip2, r_hub3, r_tip3, AN2_1, AN2_2, AN2_3, sol['sc_opt_s'], sol['sc_opt_r'], sol['psi'], 
+            sol['P2'], sol['T2'], sol['T3'], sol['P02'], sol['T02'],
+            sol['T02R'], sol['T03R'], sol['P02R'], sol['P03R'], 
+            sol['alpha3'],
+            N_rpm, sol['U_rotor'], 
+            r_hub1, r_tip1, 
+            r_hub2, r_tip2, 
+            r_hub3, r_tip3,
+            AN2_1, AN2_2, AN2_3, 
+            sol['sc_opt_s'], sol['sc_opt_r'], sol['psi'], 
             sol['lambda_s'],sol['lambda_r'], sol)
