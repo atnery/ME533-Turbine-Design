@@ -33,22 +33,22 @@ OUTPUT_NAMES = [
 # Blade geometry NOT supplied by the caller is derived from these ratios (preliminary design values)
 DEFAULT_GEOM_STATOR = dict(
     h_over_c=0.6,           # blade height / chord
-    tmax_over_c=0.1279,       # max thickness / chord
-    ax_over_c=0.717,         # axial chord / chord
+    tmax_over_c=0.101222,       # max thickness / chord
+    ax_over_c=0.7416,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
-    shrouded=True,         # rotor shroud
+    shrouded=False,         # rotor shroud
     s_over_c=0.80,          # pitch / chord (used by the Aungier profile-loss fits)  <-- placeholder, set yours
-    te_over_o=0.0934,       # trailing-edge thickness / throat opening (t/o)
+    te_over_o=0.0897,       # trailing-edge thickness / throat opening (t/o)
 )
 
 DEFAULT_GEOM_ROTOR = dict(
     h_over_c=0.70,           # blade height / chord
-    tmax_over_c=0.2077,       # max thickness / chord
-    ax_over_c=0.9166,         # axial chord / chord
+    tmax_over_c=0.1673,       # max thickness / chord
+    ax_over_c=0.9049,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
-    shrouded=True,         # rotor shroud
+    shrouded=False,         # rotor shroud
     s_over_c=0.80,          # pitch / chord (used by the Aungier profile-loss fits)  <-- placeholder, set yours
-    te_over_o=0.06,         # trailing-edge thickness / throat opening (t/o)
+    te_over_o=0.068,         # trailing-edge thickness / throat opening (t/o)
 )
 
 # NOTE: ko_losses now computes fHub itself, and its 'E' input is the row work dh0 [J/kg] (used for the unshrouded
