@@ -11,15 +11,15 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     B1, B2, Bg, gamma = 90 - B1, 90 - B2, 90 - Bg, 90 - gamma # Convert to tangential angle convention
     B1, B2, Bg, gamma, dB1, dB2 = np.radians([B1, B2, Bg, gamma, dB1, dB2]) # Convert to radians
     
-    bz = c * np.sin(gamma) + R1 * (1 - np.sin(B1)) + R2 * (1 - np.sin(B2)) # Axial chord
+    bx = c * np.sin(gamma) + R1 * (1 - np.sin(B1)) + R2 * (1 - np.sin(B2)) # Axial chord
     H = c * np.cos(gamma) + R1 * np.cos(B1) - R2 * np.cos(B2) # Tangential height
     o = s * np.sin(Bg) # Throat
 
     # Defining points
     P1 = R1 * (1 + np.cos(B1 + 0.5 * dB1)), H - R1 * np.sin(B1 + 0.5 * dB1), np.tan(0.5 * np.pi - B1 - 0.5 * dB1)
-    P4 = bz - R2 * (1 + np.cos(B2 + 0.5 * dB2)), -R2 * np.sin(B2 + 0.5 * dB2), np.tan(B2 + 0.5 * dB2 - 0.5 * np.pi)
+    P4 = bx - R2 * (1 + np.cos(B2 + 0.5 * dB2)), -R2 * np.sin(B2 + 0.5 * dB2), np.tan(B2 + 0.5 * dB2 - 0.5 * np.pi)
     S1 = R1 * (1 - np.cos(B1 - 0.5 * dB1)), H + R1 * np.sin(B1 - 0.5 * dB1), np.tan(0.5 * np.pi - B1 + 0.5 * dB1)
-    S5 = bz - R2 * (1 - np.cos(B2 - 0.5 * dB2)), R2 * np.sin(B2 - 0.5 * dB2), np.tan(B2 - 0.5 * dB2 - 0.5 * np.pi)
+    S5 = bx - R2 * (1 - np.cos(B2 - 0.5 * dB2)), R2 * np.sin(B2 - 0.5 * dB2), np.tan(B2 - 0.5 * dB2 - 0.5 * np.pi)
 
     # Pressure surface
     x_pressure, y_pressure = zip(*[p[:2] for p in [P1, P2, P3, P4] if p is not None])
@@ -63,7 +63,7 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
 
     # Trailing edge radius
     phi_TE = np.linspace(B2 + 0.5 * dB2 - np.pi, B2 - 0.5 * dB2, 50)
-    x_TE = bz - R2 * (1 - np.cos(phi_TE))
+    x_TE = bx - R2 * (1 - np.cos(phi_TE))
     y_TE = R2 * np.sin(phi_TE)
 
     # Throat location and width
@@ -83,30 +83,30 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     thickness = np.hypot(x_S[:,None] - x_P[None,:], y_S[:,None] - y_P[None,:]).min(axis=1)
     t_max = thickness.max()
     t_c = t_max / c
-    ax_c = bz / c
+    ax_c = bx / c
     t_o = 2 * R2 / o_act
 
     # Output dicts
     profile = {"x_S": x_S, "y_S": y_S, "x_P": x_P, "y_P": y_P, "x_LE": x_LE, "y_LE": y_LE, "x_TE": x_TE, "y_TE": y_TE, "t_S": t_S, "t_P": t_P}
-    params = {"p_width": p_width, "K_S": K_S, "K_P": K_P, "Gam": Gam, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
+    params = {"p_width": p_width, "K_S": K_S, "K_P": K_P, "Gam": Gam, "bx": bx, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
+    points = {"P1": P1, "P2": P2, "P3": P3, "P4": P4, "S1": S1, "S2": S2, "S3": S3, "S4": S4, "S5": S5}
 
-    return profile, params
+    return profile, params, points
 
 
 B1, B2 = 30, 60
 Bg = 58
-s, c = 0.75, 1 
+s, c = 19, 25 
 gamma = 30
-R1, dB1 = 0.08, 50
-R2, dB2 = 0.010, 2
+R1, dB1 = 2, 50
+R2, dB2 = 0.4, 2
 pts = {}#{"S4": [0.75, 0.25]}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062]} # "P3": [1.5, 0.5],  
 
-profile, params = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
+profile, params, points = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
 
 x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, t_S, t_P = [profile[k] for k in ["x_S", "y_S", "x_P", "y_P", "x_LE", "y_LE", "x_TE", "y_TE", "t_S", "t_P"]]
-p_width, K_S, K_P, Gam, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["p_width", "K_S", "K_P", "Gam", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
-# x0 = 0.3
-# pts = {"S2": [x0, float(np.interp(x0, profile["x_S"], profile["y_S"]))]}
+p_width, K_S, K_P, Gam, bx, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["p_width", "K_S", "K_P", "Gam", "bx", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
+P1, P2, P3, P4, S1, S2, S3, S4, S5 = [points[k] for k in ["P1", "P2", "P3", "P4", "S1", "S2", "S3", "S4", "S5"]]
 
 fig, ax = plt.subplot_mosaic([
     ["airfoil", "width"],
@@ -123,24 +123,23 @@ markers = {n: ax["airfoil"].plot(*p, "ko", ms=7, picker=True)[0] for n, p in pts
 labels = {n: ax["airfoil"].annotate(n, p, xytext=(5, 5), textcoords="offset points") for n, p in pts.items()}
 ax["airfoil"].set_aspect("equal")
 ax["airfoil"].grid()
-ax["airfoil"].set_title("Blade airfoil")
-ax["airfoil"].set_xlabel("Axial coordinate [in]")
-ax["airfoil"].set_ylabel("Tangential coordinate [in]")
+ax["airfoil"].set_title("Airfoil")
+ax["airfoil"].set_xlabel("Axial coordinate [mm]")
+ax["airfoil"].set_ylabel("Tangential coordinate [mm]")
 
-p_width_line = ax["width"].plot(x_P, p_width)
+p_width_line = ax["width"].plot(x_P / bx, p_width / o_act)
 ax["width"].set_title("Passage width")
-ax["width"].set_xlabel("Axial coordinate [in]")
-ax["width"].set_ylabel("Passage width [in]")
+ax["width"].set_xlabel("x / axial chord")
+ax["width"].set_ylabel("Passage width / throat")
 ax["width"].grid()
 
-k_S_line, = ax["curve"].plot(x_S, K_S, "tab:blue", label="Suction")
-k_P_line, = ax["curve"].plot(x_P, K_P, "tab:red", label="Pressure")
+k_S_line, = ax["curve"].plot(x_S / bx, K_S * c, "tab:blue", label="Suction")
+k_P_line, = ax["curve"].plot(x_P / bx, K_P * c, "tab:red", label="Pressure")
 ax["curve"].axhline(0, color="k", lw=0.8)
 ax["curve"].set_title("Curvature")
-ax["curve"].set_xlabel("Axial coordinate [in]")
-ax["curve"].set_ylabel("Curvature [1/in]")
+ax["curve"].set_xlabel("x / axial chord")
+ax["curve"].set_ylabel("Curvature * chord")
 ax["curve"].grid()
-#ax["curve"].set_ylim(-3, 8)
 ax["curve"].legend()
 ax["curve"].sharex(ax["width"])
 
@@ -155,7 +154,7 @@ def update(text=None):
         return
     
     try:
-        new_profile, new_params = airfoil(**vals, **pts)
+        new_profile, new_params, new_points = airfoil(**vals, **pts)
     except ValueError:
         ax["airfoil"].set_title("Invalid: points out of order") 
         fig.canvas.draw_idle()
@@ -167,6 +166,7 @@ def update(text=None):
 
     profile.update(new_profile)
     params.update(new_params)
+    points.update(new_points)
 
     s = vals["s"]
     lines[0].set_data(profile["x_S"], profile["y_S"])
@@ -179,21 +179,21 @@ def update(text=None):
     lines[7].set_data(profile["x_TE"], profile["y_TE"] + s)
     lines[8].set_data([profile["t_S"][0], profile["t_P"][0]], [profile["t_S"][1], profile["t_P"][1]])
 
-    ax["airfoil"].set_title("Blade airfoil")
+    ax["airfoil"].set_title("Airfoil")
 
-    p_width_line[0].set_data(profile["x_P"], params["p_width"])
+    p_width_line[0].set_data(profile["x_P"] / params["bx"], params["p_width"] / params["o_act"])
     ax["width"].relim()
     ax["width"].autoscale_view()
 
-    k_S_line.set_data(profile["x_S"], params["K_S"])
-    k_P_line.set_data(profile["x_P"], params["K_P"])
+    k_S_line.set_data(profile["x_S"] / params["bx"], params["K_S"] * vals["c"])
+    k_P_line.set_data(profile["x_P"] / params["bx"], params["K_P"] * vals["c"])
     ax["curve"].relim()
     ax["curve"].autoscale_view()
 
     info.set_text(
         f"Uncovered turning = {np.degrees(params['Gam']):.2f} deg\n"
-        f"Throat width = {params['o_act']:.4f} in\n"
-        f"Max thickness = {params['t_max']:.4f} in\n"
+        f"Throat width = {params['o_act']:.2f} mm\n"
+        f"Max thickness = {params['t_max']:.2f} mm\n"
         f"t_max/c = {params['t_c']:.3f}\n"
         f"bz/c = {params['ax_c']:.3f}\n"
         f"te/o = {params['t_o']:.3f}"
@@ -261,9 +261,9 @@ def save_inputs(event):
 
 def save_profile(event):
     p = profile
-    x = np.concatenate((p["x_LE"][::-1], p["x_P"], p["x_TE"], p["x_S"][::-1]))
-    y = np.concatenate((p["y_LE"][::-1], p["y_P"], p["y_TE"], p["y_S"][::-1]))
-    blade = np.column_stack((x, y)) * 25.4 # Convert to mm
+    x = np.concatenate((p["x_LE"][::-1], p["x_P"][1:], p["x_TE"][1:], p["x_S"][::-1][1:-1]))
+    y = np.concatenate((p["y_LE"][::-1], p["y_P"][1:], p["y_TE"][1:], p["y_S"][::-1][1:-1]))
+    blade = np.column_stack((x, y))
     name = f"blade_profile_{datetime.now():%Y%m%d_%H%M%S}.txt"
     np.savetxt(name, blade, fmt="%.6f")
     
@@ -311,12 +311,12 @@ def invert_y(event):
 inputs = {"B1": ("Inlet angle [deg]    ", B1),
           "B2": ("Exit angle [deg]    ", B2),
           "Bg": ("Gauging angle [deg]    ", Bg),
-          "s": ("Pitch [in]    ", s),
-          "c": ("Chord [in]    ", c),
+          "s": ("Pitch [mm]    ", s),
+          "c": ("Chord [mm]    ", c),
           "gamma": ("Stagger angle [deg]    ", gamma),
-          "R1": ("LE radius [in]    ", R1),
+          "R1": ("LE radius [mm]    ", R1),
           "dB1": ("LE wedge [deg]   ", dB1),
-          "R2": ("TE radius [in]    ", R2),
+          "R2": ("TE radius [mm]    ", R2),
           "dB2": ("TE wedge [deg]   ", dB2)}
 
 top, h, gap = 0.9, 0.04, 0.015
