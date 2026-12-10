@@ -46,7 +46,7 @@ DEFAULT_GEOM_ROTOR = dict(
     tmax_over_c=0.1673,       # max thickness / chord
     ax_over_c=0.9049,         # axial chord / chord
     clearance_over_h=0.015, # rotor tip clearance / blade height
-    shrouded=True,         # rotor shroud
+    shrouded=False,         # rotor shroud
     s_over_c=0.80,          # pitch / chord (used by the Aungier profile-loss fits)  <-- placeholder, set yours
     te_over_o=0.068,         # trailing-edge thickness / throat opening (t/o)
 )
@@ -222,18 +222,18 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
 
     A3 = mdot_total_3/ (rho3 * V3x)
 
-   # r_tip3 = r_tip2 # Flat tip from stator - rotor blade (only hub contour changes)
-   # r_hub3 = ((np.pi*r_tip3**2 - A3)/(np.pi))**0.5 # Radius of hub at rotor exit, m
-   # h3 = r_tip3 - r_hub3 # Height of rotor blades, m
+    r_tip3 = r_tip2 # Flat tip from stator - rotor blade (only hub contour changes)
+    r_hub3 = ((np.pi*r_tip3**2 - A3)/(np.pi))**0.5 # Radius of hub at rotor exit, m
+    h3 = r_tip3 - r_hub3 # Height of rotor blades, m
 
     # Stator blade sizing
-    residual2 = lambda x: blade_dim_func(x,r_mean) - A3
-    sol = root_scalar(residual2,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
-    h3 = 2*sol.root # Height of stator blades, m
+    # residual2 = lambda x: blade_dim_func(x,r_mean) - A3
+    # sol = root_scalar(residual2,bracket=(0,0.20),method='brentq') # Solves for half height of blade given A2
+    # h3 = 2*sol.root # Height of stator blades, m
 
     # Stator hub and tip radii assuming meanline radius, m
-    r_tip3 = r_mean + h3/2
-    r_hub3 = r_mean - h3/2
+    # r_tip3 = r_mean + h3/2
+    # r_hub3 = r_mean - h3/2
    
     # KO angle convention: inlet CCW+, exit CW+ -> rotor exit relative angle enters with flipped sign
     Y_r_all = _ko_Y('rotor', W2, beta2, W3, -beta3, P02R, P2, P03R_guess, P3,

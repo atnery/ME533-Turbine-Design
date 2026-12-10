@@ -173,6 +173,7 @@ def ko_losses(V, G, F, B, E, loss_select):
             Bclearance = 0.0
         Y_clearance = (Bclearance * Z * (chord / height)
                        * (tClearance / chord) ** 0.78)
+        
         if b_type == "rotor" and not shrouded: # Eq. 19 efficiency debit -> equivalent Y
             dEta = 0.93 * tClearance / (height * np.cos(alpha2)) * rTip / (0.5 * (rHub + rTip))
             Y_clearance = out_p0 * (np.exp(dEta * dh0 * rhoOut / out_p) - 1) / (out_p0 - out_p)

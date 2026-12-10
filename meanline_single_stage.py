@@ -422,7 +422,7 @@ area = [A1, A2, A3]
 height = [h1, h2, h3]
 
 # Mean, hub and tip diameters
-Dmean = [2*r_mean, 2*r_mean, 2*r_mean]
+Dmean = [2*(rh1 + rt1)/2, 2*(rh2 + rt2)/2, 2*(rh3 + rt3)/2]
 
 Dhub = [
     2*rh1,
@@ -550,7 +550,7 @@ blade_rows = [
     ["Y TE", "-", fmt(Ys[4]), fmt(Yr[4])],
     ["Y TOTAL", "-", fmt(Ys[0]), fmt(Yr[0])],
 
-    ["RPM", "RPM", "0", fmt(N)],
+    ["RPM", "RPM", fmt(N), fmt(N)],
 ]
 
 # ---------------------------------------------------------
@@ -565,7 +565,7 @@ stage_rows = [
     ["STAGE RESULTS", "UNITS", "VALUE"],
 
     ["REACTION", "-", fmt(reaction)],
-    ["PHI", "-", fmt(phi)],
+    ["PHI", "-", fmt(phi),fmt(Vx[2]/sol["U_rotor"])],
     ["PSI", "-", fmt(psi)],
     ["ZWEIFEL LOADING STATOR", "-", fmt(lambda_s)],
     ["ZWEIFEL LOADING ROTOR", "-", fmt(lambda_r)],

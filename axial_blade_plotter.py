@@ -31,7 +31,8 @@ def read_rows(path):
 def plot_axial_view(path, gap_frac=0.25, save=None, show=True):
     d = read_rows(path)
     rh, rt = np.array(d["D HUB"][:3]) / 2 * MM, np.array(d["D TIP"][:3]) / 2 * MM   # radii at stations 1, 2, 3 [mm]
-    rm = d["D MEAN"][0] / 2 * MM                                                    # meanline radius [mm]
+    rm_s = d["D MEAN"][0] / 2 * MM                                                    # meanline radius for stator [mm]
+    rm_r = d["D MEAN"][2] / 2 * MM                                                    # meanline radius for rotor [mm]
     axs, axr = d["AX CHORD"][0] * MM, d["AX CHORD"][1] * MM                         # stator, rotor axial length [mm]
     h, H = rt - rh, rt.max() - rh.min()
     x0, x1 = 0.0, axs                                                               # stator LE, TE
@@ -42,8 +43,10 @@ def plot_axial_view(path, gap_frac=0.25, save=None, show=True):
     for xa, xb, ra, rb in ((x0, x1, 0, 1), (x2, x3, 1, 2)):                         # stator: stn 1->2, rotor: stn 2->3
         ax.add_patch(plt.Polygon([(xa, rh[ra]), (xa, rt[ra]), (xb, rt[rb]), (xb, rh[rb])], facecolor=FILL,
                                  edgecolor=EDGE, lw=2.2, joinstyle="round", zorder=3))
-    ax.plot([x0 - .06 * span, x3 + .06 * span], [rm] * 2, "--", color="red", lw=1.6, zorder=4,
-            label=f"Meanline radius = {rm:.1f} mm")
+    ax.plot([x0, x1], [rm_s] * 2, "--", color="red", lw=1.6, zorder=4,
+            label=f"Stator meanline radius = {rm_s:.1f} mm")
+    ax.plot([x2, x3], [rm_r] * 2, "--", color="green", lw=1.6, zorder=4,
+            label=f"Rotor meanline radius = {rm_r:.1f} mm")
 
     for x, i, name, dx in ((x0, 0, "h1", -.05), (x1, 1, "h2", .5 * (x2 - x1) / span), (x3, 2, "h3", .05)):                          # blade height dimension lines
         xx = x + dx * span
