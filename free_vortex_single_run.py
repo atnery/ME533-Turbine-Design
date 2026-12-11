@@ -77,10 +77,12 @@ for k in range(3):
         T = T0 - C**2 / (2 * cp)
         
         P = P0 * (T / T0) ** (gamma / (gamma - 1))
+        rho = P / (R * T)
         a = np.sqrt(gamma * R * T)
         M = C / a
         Mrel = W / a
-        results.append([k + 1, names[j], r, U, Cx, Ct, C, alpha, Wt, W, beta, T, P, M, Mrel])
+        P0rel = P * (1 + (gamma - 1) / 2 * Mrel**2) ** (gamma / (gamma - 1))
+        results.append([k + 1, names[j], r, U, Cx, Ct, C, alpha, Wt, W, beta, T, P, P0rel, rho, M, Mrel])
 
 # Rotor work and reaction checks at hub, mid, tip
 U2 = []
@@ -94,12 +96,12 @@ for row in results:
         Ct3.append(row[5])
 
 # Print
-header = ["ST", "SPAN", "r[m]", "U", "Cx", "Ct", "C", "alpha", "Wt", "W", "beta", "T[K]", "P[kPa]", "M", "Mrel"]
-print("%3s %4s %7s %7s %7s %8s %7s %7s %8s %7s %7s %7s %8s %6s %6s" % tuple(header))
+header = ["ST", "SPAN", "r[m]", "U", "Cx", "Ct", "C", "alpha", "Wt", "W", "beta", "T[K]", "P[kPa]", "P0rel[kPa]", "rho[kg/m^3]", "M", "Mrel"]
+print("%3s %4s %7s %7s %7s %8s %7s %7s %8s %7s %7s %7s %8s %8s %7s %6s %6s" % tuple(header))
 for row in results:
-    print("%3d %4s %7.4f %7.1f %7.1f %8.1f %7.1f %7.2f %8.1f %7.1f %7.2f %7.1f %8.1f %6.3f %6.3f" % (
+    print("%3d %4s %7.4f %7.1f %7.1f %8.1f %7.1f %7.2f %8.1f %7.1f %7.2f %7.1f %8.1f %8.1f %7.4f %6.3f %6.3f" % (
         row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9],
-        row[10], row[11], row[12] / 1000, row[13], row[14]))
+        row[10], row[11], row[12] / 1000, row[13], row[14], row[15], row[16]))
 
 print("\nRotor (inlet beta2 -> exit beta3) by span")
 for j in range(3):
@@ -112,7 +114,7 @@ for j in range(3):
 # Write output CSV
 f = open(OUT_FILE, "w")
 f.write("STATION,SPAN,R [M],U [M/S],CX [M/S],CTHETA [M/S],C [M/S],ALPHA [DEG],WTHETA [M/S],W [M/S],"
-        "BETA [DEG],T [K],P [PA],MACH,MREL\n")
+        "BETA [DEG],T [K],P [PA],P0REL [PA],rho [kg/m^3],MACH,MREL\n")
 for row in results:
     line = str(row[0]) + "," + row[1]
     for v in row[2:]:
