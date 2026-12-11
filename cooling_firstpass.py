@@ -55,8 +55,10 @@ P_amb = 101325.0 # [Pa]
 T_amb = 288.15 # [K]
 dP_comb = 0.04 # combustor P0 loss fraction
 eta_poly = 0.90 # compressor polytropic eff
-P_cd = P01 / (1.0 - dP_comb) # compressor delivery P0
-T_cd = T_amb * (P_cd / P_amb) ** (0.4 / (1.4 * eta_poly)) # compressor delivery T0 = coolant source
+#P_cd = P01 / (1.0 - dP_comb) # compressor delivery P0
+#T_cd = T_amb * (P_cd / P_amb) ** (0.4 / (1.4 * eta_poly)) # compressor delivery T0 = coolant source
+P_cd = 21 * 100000 # Pa
+T_cd = 750 # K
 
 OTDF = 0.30 # stator peak factor, 0.25-0.50
 RTDF = 0.20 # rotor radial factor, ~0.20
