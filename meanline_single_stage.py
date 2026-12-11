@@ -33,7 +33,7 @@ U_target = 500 # Target blade rotational speed, m/s
 
 # Sweep ranges
 reac_vec = np.linspace(0.1, 0.9, 50) # Range of reaction values to sweep over
-phi_vec = np.linspace(0.4, 0.8, 50) # Range of stator flow coefficient values to sweep over
+phi_vec = np.linspace(0.4, 0.9, 50) # Range of stator flow coefficient values to sweep over
 
 # Generate all design point combinations
 Reac, Phi = np.meshgrid(reac_vec, phi_vec)
@@ -103,7 +103,59 @@ print(f"Completed {n_points} design points.")
 print(f"Valid designs: {np.sum(np.isfinite(results[:, 0]))}")
 print(f"Invalid designs: {np.sum(~np.isfinite(results[:, 0]))}")
 
+# Classify the infeasible points: a design that is invalid ONLY because of the A*N^2 limit becomes valid again when the
+# limit is switched off; anything still invalid without it fails for physics reasons (no solution, choked, etc.)
+valid_flat = np.isfinite(results[:, 0])
+an2_only = np.zeros(n_points, dtype=bool)
+for k in np.where(~valid_flat)[0]:
+    reac, phi = design_points[k]
+    out = single_stage_turbine(
+        T01, P01, P01/PR,
+        mdot_core, mdot_cool_s, mdot_cool_r,
+        reac, r_mean, U_target,
+        geom_s=DEFAULT_GEOM_STATOR,
+        geom_r=DEFAULT_GEOM_ROTOR,
+        loss_select=DEFAULT_LOSSES,
+        phi=phi,
+        debug=False,
+        AN2_max=None                 # limit off
+    )
+    an2_only[k] = np.isfinite(out[0])
+physics_fail = ~valid_flat & ~an2_only
+print(f"  Infeasible due to AN^2 limit: {an2_only.sum()}   Infeasible due to physics: {physics_fail.sum()}")
+
 # Efficiency Contour Plots
+
+from matplotlib.colors import ListedColormap
+from matplotlib.patches import Patch
+
+def _dilate(mask):
+    """Grow a boolean grid by one cell in every direction (so the shading reaches the edge of the contours)."""
+    p = np.pad(mask, 1)
+    out = np.zeros_like(mask)
+    for di in (-1, 0, 1):
+        for dj in (-1, 0, 1):
+            out |= p[1 + di:1 + di + mask.shape[0], 1 + dj:1 + dj + mask.shape[1]]
+    return out
+
+def shade_infeasible(ax):
+    """Red = infeasible for physics reasons, purple = infeasible only because of the A*N^2 limit.
+    Feasible points are left clear so the efficiency contours drawn on top show through."""
+    phys = physics_fail.reshape(Reac.shape)
+    an2 = an2_only.reshape(Reac.shape)
+    cat = np.full(Reac.shape, np.nan)
+    cat[_dilate(an2)] = 1               # painted one cell past the infeasible points; the contours cover the excess
+    cat[_dilate(phys)] = 0
+    cat[an2] = 1                        # the infeasible points themselves always keep their own colour
+    cat[phys] = 0
+    ax.pcolormesh(Reac, Phi, np.ma.masked_invalid(cat),
+                  cmap=ListedColormap(["lightcoral", "mediumpurple"]), vmin=0, vmax=1,
+                  shading="nearest", zorder=0)
+    ax.set_xlim(reac_vec.min(), reac_vec.max())
+    ax.set_ylim(phi_vec.min(), phi_vec.max())
+
+infeasible_legend = [Patch(fc="lightcoral", ec="k", label="Infeasible: physics"),
+                     Patch(fc="mediumpurple", ec="k", label="Infeasible: $A N^2$ limit")]
 
 eta_tt = results_dict["eta_tt"]
 eta_ts = results_dict["eta_ts"]
@@ -113,6 +165,9 @@ ETA_TT = eta_tt.reshape(Reac.shape)
 ETA_TS = eta_ts.reshape(Reac.shape)
 
 fig, ax = plt.subplots(1, 2, figsize=(14, 5))
+
+shade_infeasible(ax[0])
+shade_infeasible(ax[1])
 
 # Total-to-total efficiency
 c1 = ax[0].contourf(
@@ -138,7 +193,8 @@ ax[1].set_title("Total-to-Static Efficiency")
 ax[1].set_xlabel("Degree of Reaction")
 ax[1].set_ylabel("Flow Coefficient ($V_x/U$)")
 
-plt.tight_layout()
+fig.legend(handles=infeasible_legend, loc="lower center", ncol=2, frameon=False)
+plt.tight_layout(rect=(0, 0.06, 1, 1))
 plt.show()
 
 valid = np.isfinite(results_dict["eta_tt"]).reshape(Reac.shape)
@@ -506,7 +562,7 @@ Yr = sol["Y_r_all"]
 blade_rows = [
     ["BLADE ROW RESULTS", "UNITS", "STATOR", "ROTOR"],
 
-    ["H INLET", "IN", "", fmt(h1*M_TO_IN)],
+    ["H INLET", "IN", fmt(h1*M_TO_IN), fmt(h2*M_TO_IN)],
     ["H EXIT", "IN", fmt(h2*M_TO_IN), fmt(h3*M_TO_IN)],
 
     ["CHORD", "IN", fmt(chord_s*M_TO_IN), fmt(chord_r*M_TO_IN)],
