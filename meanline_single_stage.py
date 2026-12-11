@@ -17,8 +17,8 @@ from design_point_picker import DesignPointPicker
 
 # Boundaries
 mdot_core = 30 # Core engine mdot, kg/s
-mdot_cool_s = 1.37 # Cooling mdot for stator, kg/s
-mdot_cool_r = 0.913 # Cooling mdot for rotor, kg/s
+mdot_cool_s = 1.347 # Cooling mdot for stator, kg/s
+mdot_cool_r = 0.851 # Cooling mdot for rotor, kg/s
 P01 = 20*(10**5) # Inlet stag. pressure, Pa
 T01 = 1850 # Inlet stag. temperature, K
 r_mean = 0.28 # Arbritaraily chosen value (will change this to approach more reasonable design)
