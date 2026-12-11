@@ -33,7 +33,7 @@ r_mean = station["D MEAN"][0] / 2 * IN
 omega = blade["RPM"][1] * 2 * np.pi / 60
 names = ["hub", "mid", "tip"]
 
-# Free vortex at each station: r*Ct = const, Cx, T0, P0 uniform
+# Free vortex at each station r*Ct = k (hub, mean, tip)
 results = []
 for k in range(3):
     T0 = station["T0"][k]
@@ -44,15 +44,14 @@ for k in range(3):
     Cx = station["CX"][k]
     Ct_m = station["CTHETA"][k]
 
-    if T0 - T_m <= 0:
-        raise ValueError("T0 <= T at station " + str(k + 1))
-    g = np.log(P0 / P_m) / np.log(T0 / T_m)  # gamma/(gamma-1)
+    # Calculate gamma. Assume constant across radial span
+    g = np.log(P0 / P_m) / np.log(T0 / T_m)  # exponent in isentropic eq
     gamma = g / (g - 1)
     cp = C_m**2 / (2 * (T0 - T_m))
     R = P_m / (station["RHO"][k] * T_m)
 
     if station["D HUB"][k] is None:
-        # Station 1 radii
+        # Station 1 radii (not included in meanline csv sometimes for some reason...cmon Rugved)
         h = station["AREA"][k] * IN**2 / (2 * np.pi * r_mean) 
         r_hub = r_mean - h / 2
         r_tip = r_mean + h / 2
@@ -76,9 +75,6 @@ for k in range(3):
         W = np.sqrt(Cx**2 + Wt**2)
         beta = np.degrees(np.arctan(Wt / Cx))
         T = T0 - C**2 / (2 * cp)
-
-        if T <= 0:
-            raise ValueError("Negative static temperature at station " + str(k + 1) + " " + names[j])
         
         P = P0 * (T / T0) ** (gamma / (gamma - 1))
         a = np.sqrt(gamma * R * T)
