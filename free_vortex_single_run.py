@@ -1,6 +1,6 @@
 import numpy as np
 
-CSV_FILE = "best_single_stage_turbine_design.csv"
+CSV_FILE = "final_single_stage_turbine_design.csv"
 OUT_FILE = "free_vortex_hub_mid_tip.csv"
 IN = 0.0254  # in to m
 
