@@ -50,7 +50,7 @@ cp_g = dh0 / (T01 - T03) # gas cp matching meanline work
 Ctheta2 = station["CTHETA"][1] # rotor inlet swirl [m/s]
 eta_uncooled = stage["ETA TT"] # meanline eta_tt (no Hartsel loss)
 
-# ---------------- cycle assumptions (set yours) ----------------
+# ---------------- cycle assumptions 
 P_amb = 101325.0 # [Pa]
 T_amb = 288.15 # [K]
 dP_comb = 0.04 # combustor P0 loss fraction
