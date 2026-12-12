@@ -118,7 +118,7 @@ def _evaluate(n_th, T01, P01, P3, reac, U, gamma, R, Cp1, Cp3, T3s, V1, P1, fld,
     V2x = V1 # Constant axial velocity across stator
     V3x = V2x*1.20 # Accelerated flow across rotor so increase in velocity by 10%
     W2x = V2x 
-    T02 = T01 # Adiabatic stator exit total temperature (K)
+    T02 = T01 - 50 # Stator exit total temperature (K) - assumed 50K loss due to cooling flow mixing across rotor
 
     # Actual work from assumed total-static efficiency (n_th relative to isentropic drop T01 -> T3s)
 

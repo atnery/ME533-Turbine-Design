@@ -9,7 +9,7 @@
 ### Imports
 
 import numpy as np
-from single_stage import single_stage_turbine, DEFAULT_GEOM_STATOR, DEFAULT_GEOM_ROTOR, DEFAULT_LOSSES, AN2_MAX_DEFAULT
+from single_stage_u3 import single_stage_turbine, DEFAULT_GEOM_STATOR, DEFAULT_GEOM_ROTOR, DEFAULT_LOSSES, AN2_MAX_DEFAULT
 import matplotlib.pyplot as plt
 from design_point_picker import DesignPointPicker
 
@@ -32,8 +32,8 @@ U_target = 500 # Target blade rotational speed, m/s
 ### Computations
 
 # Sweep ranges
-reac_vec = np.linspace(0.1, 0.9, 50) # Range of reaction values to sweep over
-phi_vec = np.linspace(0.4, 0.9, 50) # Range of stator flow coefficient values to sweep over
+reac_vec = np.linspace(0.45, 0.7, 30) # Range of reaction values to sweep over
+phi_vec = np.linspace(0.6, 0.8, 11) # Range of stator flow coefficient values to sweep over
 
 # Generate all design point combinations
 Reac, Phi = np.meshgrid(reac_vec, phi_vec)
@@ -100,34 +100,23 @@ results_dict["reaction"] = design_points[:, 0]
 results_dict["phi"] = design_points[:, 1]
 
 print(f"Completed {n_points} design points.")
-print(f"Valid designs: {np.sum(np.isfinite(results[:, 0]))}")
-print(f"Invalid designs: {np.sum(~np.isfinite(results[:, 0]))}")
+print(f"Solved designs (incl. AN^2-violating): {np.sum(np.isfinite(results[:, 0]))}")
+print(f"No-solution designs: {np.sum(~np.isfinite(results[:, 0]))}")
 
-# Classify the infeasible points: a design that is invalid ONLY because of the A*N^2 limit becomes valid again when the
-# limit is switched off; anything still invalid without it fails for physics reasons (no solution, choked, etc.)
-valid_flat = np.isfinite(results[:, 0])
-an2_only = np.zeros(n_points, dtype=bool)
-for k in np.where(~valid_flat)[0]:
-    reac, phi = design_points[k]
-    out = single_stage_turbine(
-        T01, P01, P01/PR,
-        mdot_core, mdot_cool_s, mdot_cool_r,
-        reac, r_mean, U_target,
-        geom_s=DEFAULT_GEOM_STATOR,
-        geom_r=DEFAULT_GEOM_ROTOR,
-        loss_select=DEFAULT_LOSSES,
-        phi=phi,
-        debug=False,
-        AN2_max=None                 # limit off
-    )
-    an2_only[k] = np.isfinite(out[0])
-physics_fail = ~valid_flat & ~an2_only
+# Classify the points. Designs that violate the A*N^2 limit are still computed (single_stage_turbine only flags them),
+# so: physics failure = no solution (NaN); AN2 violation = solved, but A*N^2 > limit at station 1, 2 or 3.
+valid_flat = np.isfinite(results[:, 0])                                   # solved (physics OK)
+AN2_all = np.column_stack([results_dict["AN2_1"], results_dict["AN2_2"], results_dict["AN2_3"]])
+an2_only = valid_flat & (np.nanmax(np.where(np.isfinite(AN2_all), AN2_all, -np.inf), axis=1) > AN2_LIMIT)
+physics_fail = ~valid_flat
+feasible_flat = valid_flat & ~an2_only                                    # physics OK and within the A*N^2 limit
 print(f"  Infeasible due to AN^2 limit: {an2_only.sum()}   Infeasible due to physics: {physics_fail.sum()}")
 
 # Efficiency Contour Plots
 
 from matplotlib.colors import ListedColormap
 from matplotlib.patches import Patch
+from matplotlib.lines import Line2D
 
 def _dilate(mask):
     """Grow a boolean grid by one cell in every direction (so the shading reaches the edge of the contours)."""
@@ -138,24 +127,36 @@ def _dilate(mask):
             out |= p[1 + di:1 + di + mask.shape[0], 1 + dj:1 + dj + mask.shape[1]]
     return out
 
+def outline_an2(ax):
+    """Dashed light-purple line around the region that violates the A*N^2 limit (its values stay visible inside)."""
+    an2 = an2_only.reshape(Reac.shape)
+    if an2.any():
+        ax.contour(Reac, Phi, an2.astype(float), levels=[0.5],
+                   colors=AN2_COLOR, linestyles="--", linewidths=2.0, zorder=5)
+
 def shade_infeasible(ax):
-    """Red = infeasible for physics reasons, purple = infeasible only because of the A*N^2 limit.
-    Feasible points are left clear so the efficiency contours drawn on top show through."""
+    """Red fill = infeasible for physics reasons (no solution, choked, ...).
+    Dashed light-purple outline = region that is only infeasible because of the A*N^2 limit
+    (the stage itself works there, the structural limit rules it out). Feasible points are left clear."""
     phys = physics_fail.reshape(Reac.shape)
     an2 = an2_only.reshape(Reac.shape)
+
+    # Physics: red fill, dilated one cell so it reaches the edge of the efficiency contours
     cat = np.full(Reac.shape, np.nan)
-    cat[_dilate(an2)] = 1               # painted one cell past the infeasible points; the contours cover the excess
     cat[_dilate(phys)] = 0
-    cat[an2] = 1                        # the infeasible points themselves always keep their own colour
     cat[phys] = 0
     ax.pcolormesh(Reac, Phi, np.ma.masked_invalid(cat),
-                  cmap=ListedColormap(["lightcoral", "mediumpurple"]), vmin=0, vmax=1,
+                  cmap=ListedColormap(["lightcoral"]), vmin=0, vmax=1,
                   shading="nearest", zorder=0)
+
+    outline_an2(ax)
+
     ax.set_xlim(reac_vec.min(), reac_vec.max())
     ax.set_ylim(phi_vec.min(), phi_vec.max())
 
+AN2_COLOR = "#a98bd9"   # light purple
 infeasible_legend = [Patch(fc="lightcoral", ec="k", label="Infeasible: physics"),
-                     Patch(fc="mediumpurple", ec="k", label="Infeasible: $A N^2$ limit")]
+                     Line2D([0], [0], color=AN2_COLOR, ls="--", lw=2.0, label="Violates $A N^2$ limit (inside dashed line)")]
 
 eta_tt = results_dict["eta_tt"]
 eta_ts = results_dict["eta_ts"]
@@ -197,7 +198,7 @@ fig.legend(handles=infeasible_legend, loc="lower center", ncol=2, frameon=False)
 plt.tight_layout(rect=(0, 0.06, 1, 1))
 plt.show()
 
-valid = np.isfinite(results_dict["eta_tt"]).reshape(Reac.shape)
+valid = feasible_flat.reshape(Reac.shape)   # physics OK AND within the A*N^2 limit
 
 fig, ax = plt.subplots(figsize=(7, 5))
 
@@ -219,19 +220,19 @@ from CoolProp.CoolProp import PropsSI
 
 # Finding Optimal Point and Exporting to CSV
 
-valid = np.isfinite(results_dict["eta_tt"]) # Select only valid designs
+valid = feasible_flat # Select only feasible designs (solved and within the A*N^2 limit)
 
 if not np.any(valid):
     raise ValueError("No feasible turbine designs found.")
 
 # Select the design point with the highest total-to-static efficiency (or any other metric you prefer)
 valid_indices = np.where(valid)[0]
-# best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])] # Comment this out if picking target point
+best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])] # Comment this out if picking target point
 
 # Uncomment the following lines to select a design point closest to a target point in the design space
-target_point = np.array([0.475, 0.75])
-distances = np.linalg.norm(design_points[valid] - target_point, axis=1)
-best_idx = valid_indices[np.argmin(distances)]
+# target_point = np.array([0.475, 0.70])
+# distances = np.linalg.norm(design_points[valid] - target_point, axis=1)
+# best_idx = valid_indices[np.argmin(distances)]
 
 # ---------------------------------------------------------
 # Contour plots: Zweifel loading, stage loading and blade count
@@ -264,6 +265,7 @@ def contour_panel(ax, values, title, label, limits=(), cmap="viridis"):
         cs = ax.contour(Reac, Phi, Z, levels=lines, colors="k", linestyles="--", linewidths=1.3)
         ax.clabel(cs, fmt="%g", fontsize=9)
 
+    outline_an2(ax)
     ax.plot(best_reac, best_phi, "w*", mec="k", ms=14)
     ax.set_title(title)
     ax.set_xlabel("Degree of Reaction")
@@ -307,7 +309,8 @@ meets_all = (
     (results_dict["lambda_s"] >= ZWEIFEL_LIMITS[0]) & (results_dict["lambda_s"] <= ZWEIFEL_LIMITS[1]) &
     (results_dict["lambda_r"] >= ZWEIFEL_LIMITS[0]) & (results_dict["lambda_r"] <= ZWEIFEL_LIMITS[1]) &
     (results_dict["psi"] <= PSI_LIMIT) &
-    (blades_s_all <= BLADE_LIMIT) & (blades_r_all <= BLADE_LIMIT)
+    (blades_s_all <= BLADE_LIMIT) & (blades_r_all <= BLADE_LIMIT) &
+    feasible_flat
 )   # NaN (infeasible) points compare False, so they are excluded automatically
 axes[1, 2].contourf(Reac, Phi, meets_all.reshape(Reac.shape).astype(int),
                     levels=[-0.5, 0.5, 1.5], colors=["lightcoral", "lightgreen"])
@@ -339,7 +342,7 @@ plt.tight_layout(rect=(0, 0.05, 1, 0.97))   # leave room for the point entry box
 
 # Click any panel (or type a point): runs the meanline <-> airfoil geometry convergence loop and, once converged,
 # writes that design's CSV to "single stage design points" and opens its blades
-picker = DesignPointPicker(fig, list(axes.ravel()), Reac, Phi, np.isfinite(results_dict["eta_tt"]), design_cfg,
+picker = DesignPointPicker(fig, list(axes.ravel()), Reac, Phi, feasible_flat, design_cfg,
                            points=POINTS_OF_INTEREST, converge=CONVERGE_GEOMETRY, minimize_loss=MINIMIZE_LOSS)
 plt.show()   # close the figure windows to continue to the best-design export below
 
@@ -442,7 +445,7 @@ Vx = [V1, V2*np.cos(np.radians(best["alpha2"])), V3*np.cos(np.radians(best["alph
 # Tangential velocity
 Vtheta = [
     0.0,
-    np.sqrt(max(V2**2 - V1**2, 0)),
+    V2 * np.sin(np.radians(best["alpha2"])),
     V3 * np.sin(np.radians(best["alpha3"]))
 ]
 
@@ -562,7 +565,7 @@ Yr = sol["Y_r_all"]
 blade_rows = [
     ["BLADE ROW RESULTS", "UNITS", "STATOR", "ROTOR"],
 
-    ["H INLET", "IN", fmt(h1*M_TO_IN), fmt(h2*M_TO_IN)],
+    ["H INLET", "IN", fmt(h1*M_TO_IN), fmt(h2*M_TO_IN)],   # rotor inlet height = stator exit height h2
     ["H EXIT", "IN", fmt(h2*M_TO_IN), fmt(h3*M_TO_IN)],
 
     ["CHORD", "IN", fmt(chord_s*M_TO_IN), fmt(chord_r*M_TO_IN)],
@@ -650,7 +653,7 @@ stage_rows = [
 # 8. Write CSV
 # ---------------------------------------------------------
 
-filename = "final_single_stage_turbine_design.csv"
+filename = "best_single_stage_turbine_design.csv"
 
 with open(filename, "w", newline="") as file:
     writer = csv.writer(file)
