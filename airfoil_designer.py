@@ -76,8 +76,8 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     p_width = d.min(axis=1)
 
     # Curvature
-    K_S = -cubic_S(x_S, 2) / (1 + cubic_S(x_S, 1)**2)**(3/2)
-    K_P = cubic_P(x_P, 2) / (1 + cubic_P(x_P, 1)**2)**(3/2)
+    K_S = (-cubic_S(x_S, 2) / (1 + cubic_S(x_S, 1)**2)**(3/2)) * c
+    K_P = (cubic_P(x_P, 2) / (1 + cubic_P(x_P, 1)**2)**(3/2)) * c
 
     # Geometric ratios
     thickness = np.hypot(x_S[:,None] - x_P[None,:], y_S[:,None] - y_P[None,:]).min(axis=1)
@@ -86,9 +86,13 @@ def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None
     ax_c = bx / c
     t_o = 2 * R2 / o_act
 
+    x = np.concatenate((x_LE[::-1], x_P[1:], x_TE[1:], x_S[::-1][1:]))
+    y = np.concatenate((y_LE[::-1], y_P[1:], y_TE[1:], y_S[::-1][1:]))
+    per = np.sum(np.hypot(np.diff(x), np.diff(y)))
+
     # Output dicts
     profile = {"x_S": x_S, "y_S": y_S, "x_P": x_P, "y_P": y_P, "x_LE": x_LE, "y_LE": y_LE, "x_TE": x_TE, "y_TE": y_TE, "t_S": t_S, "t_P": t_P}
-    params = {"p_width": p_width, "K_S": K_S, "K_P": K_P, "Gam": Gam, "bx": bx, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
+    params = {"p_width": p_width, "K_S": K_S, "K_P": K_P, "per": per, "Gam": Gam, "bx": bx, "o_act": o_act, "t_max": t_max, "t_c": t_c, "ax_c": ax_c, "t_o": t_o}
     points = {"P1": P1, "P2": P2, "P3": P3, "P4": P4, "S1": S1, "S2": S2, "S3": S3, "S4": S4, "S5": S5}
 
     return profile, params, points
@@ -105,7 +109,7 @@ pts = {}#{"S4": [0.75, 0.25]}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], 
 profile, params, points = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
 
 x_S, y_S, x_P, y_P, x_LE, y_LE, x_TE, y_TE, t_S, t_P = [profile[k] for k in ["x_S", "y_S", "x_P", "y_P", "x_LE", "y_LE", "x_TE", "y_TE", "t_S", "t_P"]]
-p_width, K_S, K_P, Gam, bx, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["p_width", "K_S", "K_P", "Gam", "bx", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
+p_width, K_S, K_P, per, Gam, bx, o_act, t_max, t_c, ax_c, t_o = [params[k] for k in ["p_width", "K_S", "K_P", "per", "Gam", "bx", "o_act", "t_max", "t_c", "ax_c", "t_o"]]
 P1, P2, P3, P4, S1, S2, S3, S4, S5 = [points[k] for k in ["P1", "P2", "P3", "P4", "S1", "S2", "S3", "S4", "S5"]]
 
 fig, ax = plt.subplot_mosaic([
@@ -133,8 +137,8 @@ ax["width"].set_xlabel("x / axial chord")
 ax["width"].set_ylabel("Passage width / throat")
 ax["width"].grid()
 
-k_S_line, = ax["curve"].plot(x_S / bx, K_S * c, "tab:blue", label="Suction")
-k_P_line, = ax["curve"].plot(x_P / bx, K_P * c, "tab:red", label="Pressure")
+k_S_line, = ax["curve"].plot(x_S / bx, K_S, "tab:blue", label="Suction")
+k_P_line, = ax["curve"].plot(x_P / bx, K_P, "tab:red", label="Pressure")
 ax["curve"].axhline(0, color="k", lw=0.8)
 ax["curve"].set_title("Curvature")
 ax["curve"].set_xlabel("x / axial chord")
@@ -185,8 +189,8 @@ def update(text=None):
     ax["width"].relim()
     ax["width"].autoscale_view()
 
-    k_S_line.set_data(profile["x_S"] / params["bx"], params["K_S"] * vals["c"])
-    k_P_line.set_data(profile["x_P"] / params["bx"], params["K_P"] * vals["c"])
+    k_S_line.set_data(profile["x_S"] / params["bx"], params["K_S"])
+    k_P_line.set_data(profile["x_P"] / params["bx"], params["K_P"])
     ax["curve"].relim()
     ax["curve"].autoscale_view()
 
@@ -194,6 +198,8 @@ def update(text=None):
         f"Uncovered turning = {np.degrees(params['Gam']):.2f} deg\n"
         f"Throat width = {params['o_act']:.2f} mm\n"
         f"Max thickness = {params['t_max']:.2f} mm\n"
+        f"Airfoil perimeter = {params['per']:.2f} mm\n"
+        f"Max suction surface curvature = {params['K_S'].max():.2f}\n"
         f"t_max/c = {params['t_c']:.3f}\n"
         f"bz/c = {params['ax_c']:.3f}\n"
         f"te/o = {params['t_o']:.3f}"
@@ -357,7 +363,7 @@ rescale_button.on_clicked(rescale)
 invert_button = Button(fig.add_axes([0.175, 0.845, 0.04, 0.04]), "Invert")
 invert_button.on_clicked(invert_y)
 
-info = fig.text(0.02, 0.25, "", fontsize=10, va="top")
+info = fig.text(0.02, 0.30, "", fontsize=10, va="top")
 
 fig.canvas.mpl_connect("button_press_event", on_press)
 fig.canvas.mpl_connect("motion_notify_event", on_move)
