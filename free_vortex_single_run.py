@@ -29,13 +29,13 @@ for line in f:
         blade[label] = vals
 f.close()
 
-r_mean = station["D MEAN"][0] / 2 * IN
 omega = blade["RPM"][1] * 2 * np.pi / 60
 names = ["hub", "mid", "tip"]
 
 # Free vortex at each station r*Ct = k (hub, mean, tip)
 results = []
 for k in range(3):
+    r_mean = station["D MEAN"][k] / 2 * IN
     T0 = station["T0"][k]
     T_m = station["T"][k]
     P0 = station["P0"][k]
@@ -111,6 +111,17 @@ for j in range(3):
     print("%4s  beta2 = %6.2f  beta3 = %7.2f  turning = %6.2f deg  work = %6.1f kJ/kg" % (
         names[j], b2, b3, abs(b2 - b3), work / 1000))
 
+rows = [("STATOR", 0, 1, blade["BLADES"][0]), ("ROTOR", 1, 2, blade["BLADES"][1])]
+pitch_rows = []
+for row_name, k_in, k_out, N in rows:
+    for j in range(3):
+        r_in = results[3 * k_in + j][2]
+        r_out = results[3 * k_out + j][2]
+        r_m = 0.5 * (r_in + r_out)
+        s = 2 * np.pi * r_m / N
+        pitch_rows.append([row_name, names[j], r_m, s])
+        print("%6s %4s  r_m = %.5f m  pitch = %.3f mm" % (row_name, names[j], r_m, s * 1000))
+
 # Write output CSV
 f = open(OUT_FILE, "w")
 f.write("STATION,SPAN,R [M],U [M/S],CX [M/S],CTHETA [M/S],C [M/S],ALPHA [DEG],WTHETA [M/S],W [M/S],"
@@ -120,5 +131,10 @@ for row in results:
     for v in row[2:]:
         line = line + "," + str(round(v, 5))
     f.write(line + "\n")
+
+f.write("\nROW,SPAN,R_MEAN [M],PITCH [MM]\n")
+for row in pitch_rows:
+    f.write("%s,%s,%.5f,%.4f\n" % (row[0], row[1], row[2], row[3] * 1000))
+
 f.close()
 print("\nWrote " + OUT_FILE)

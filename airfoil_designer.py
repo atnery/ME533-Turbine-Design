@@ -200,7 +200,7 @@ def update(text=None):
         f"Max thickness = {params['t_max']:.2f} mm\n"
         f"Airfoil perimeter = {params['per']:.2f} mm\n"
         f"Max suction surface curvature = {params['K_S'].max():.2f}\n"
-        f"t_max/c = {params['t_c']:.3f}\n"
+        f"t_max/c = {params['t_c'] * 100:.2f}%\n"
         f"bz/c = {params['ax_c']:.3f}\n"
         f"te/o = {params['t_o']:.3f}"
     )

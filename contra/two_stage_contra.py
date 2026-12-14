@@ -3,9 +3,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import numpy as np
 from CoolProp.CoolProp import PropsSI
-import constants as c
 from KO_losses import ko_losses
-from solidity import solidity
 
 def props(T, P, fluid):
     cp = PropsSI('Cpmass', 'T', T, 'P', P, fluid)
@@ -164,10 +162,10 @@ def two_stage_contra(phi1, psi1, R1, R2, exit_swirl, rpm1, geom, T01, P01, mdot,
         err = abs(eta_ts_new - eta_ts) / eta_ts
         eta_ts = eta_ts_new
 
-        omega1 = rpm1 * c.RPM2RAD
+        omega1 = rpm1 * (2*np.pi / 60)
         r = U1 / omega1
         omega2 = U2 / r
-        rpm2 = omega2 / c.RPM2RAD
+        rpm2 = omega2 / (2*np.pi / 60)
 
         # Annulus areas and blade heights
         A1 = mdot / (rho1 * Cx) 
