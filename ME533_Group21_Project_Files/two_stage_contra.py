@@ -1,9 +1,13 @@
+# Stage analysis for two stage contra-rotating turbine
+# Andrew Nery
+
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import numpy as np
 from CoolProp.CoolProp import PropsSI
 from KO_losses import ko_losses
+
 
 def props(T, P, fluid):
     cp = PropsSI('Cpmass', 'T', T, 'P', P, fluid)
@@ -12,6 +16,7 @@ def props(T, P, fluid):
     return cp, gamma, R
 
 def solidity(inlet_angle, exit_angle):
+    # Aungier correlation for AM optimal solidiity data
     inlet_angle = 90 - abs(inlet_angle)
     exit_angle = 90 - abs(exit_angle)
     s_c_0 = 0.427 + exit_angle / 58 - (exit_angle / 93)**2
@@ -43,13 +48,10 @@ def two_stage_contra(phi1, psi1, R1, R2, exit_swirl, rpm1, geom, T01, P01, mdot,
     beta4 = np.arctan(np.tan(alpha4) - 1/phi2)
     s = phi1 / phi2
 
-    ang_in = np.array([0.0, np.rad2deg(beta2), np.rad2deg(-beta3_2)]) # KO convention, stator/r1/r2
+    ang_in = np.array([0.0, np.rad2deg(beta2), np.rad2deg(-beta3_2)])
     ang_out = np.array([np.rad2deg(alpha2), np.rad2deg(-beta3), np.rad2deg(beta4)])
     if angles_only:
         return dict(xi=ang_in / ang_out, turning=ang_in + ang_out, exit_deg=ang_out)
-
-    # Station 1
-    
 
     # Thermo loop
     P_exit = P01 / P01_Pe
@@ -58,15 +60,15 @@ def two_stage_contra(phi1, psi1, R1, R2, exit_swirl, rpm1, geom, T01, P01, mdot,
     h_exit = PropsSI('H', 'P', P_exit, 'S', s01, fluid)
     dh_is = h01 - h_exit
 
-    eta_ts = 0.8    
-    err = 1
+    eta_ts = 0.8 # Initial T-s efficiency guess  
+    err = 1 # Initialize error
 
     ref = None
     Yp_s = Yp_r1 = Yp_r2 = 0.05
 
     for _ in range(100):
         dh = eta_ts * dh_is
-        U1 = np.sqrt(dh / (psi1 + s**2 * psi2))
+        U1 = np.sqrt(dh / (psi1 + s**2 * psi2)) # Work split
         U2 = s * U1
 
         Cx = phi1 * U1
@@ -244,13 +246,13 @@ def two_stage_contra(phi1, psi1, R1, R2, exit_swirl, rpm1, geom, T01, P01, mdot,
 
     h1 = h01 - Cx**2 / 2
     R1_static = (h2 - h3) / (h1 - h3) # Stage 1 static reaction
-    dh_split = np.array([h1 - h2, h2 - h3, h3 - h4]) / (h1 - h4) # Static drop fraction: stator/r1/r2
+    dh_split = np.array([h1 - h2, h2 - h3, h3 - h4]) / (h1 - h4)
 
     AN2_r1 = A3 * rpm1**2 # m^2 rpm^2
     AN2_r2 = A4 * rpm2**2
     eta_tt = (dh0_r1 + dh0_r2) / (h01 - PropsSI('H', 'P', P04, 'S', s01, fluid))
 
-    # Report tables (SI units)
+    # Report tables
     nan = np.nan
     stations = dict(P0=[P01, P02, P03, P04], P=[P1, P2, P3, P4], T0=[T01, T02, T03, T04], T=[T1, T2, T3, T4],
                     rho=[rho1, rho2, rho3, rho4], C=[Cx, C2, C3, C4], Cx=[Cx] * 4,

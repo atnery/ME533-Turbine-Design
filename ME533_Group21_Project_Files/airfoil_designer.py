@@ -1,3 +1,6 @@
+# Airfoil design tool
+# Andrew Nery
+
 import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.optimize import minimize_scalar
@@ -6,6 +9,7 @@ from matplotlib.widgets import TextBox
 from matplotlib.widgets import Button
 from datetime import datetime
 import json
+
 
 def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None, P3=None):
     B1, B2, Bg, gamma = 90 - B1, 90 - B2, 90 - Bg, 90 - gamma # Convert to tangential angle convention
@@ -104,7 +108,7 @@ s, c = 19, 25
 gamma = 30
 R1, dB1 = 2, 50
 R2, dB2 = 0.4, 2
-pts = {}#{"S4": [0.75, 0.25]}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062]} # "P3": [1.5, 0.5],  
+pts = {}
 
 profile, params, points = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
 
@@ -334,8 +338,6 @@ for n, (arg, (label, val)) in enumerate(inputs.items()):
 
 point_boxes = {}
 row_top = bottom - 2 * (h + gap)
-# fig.text(0.12, row_top + h + 0.01, "x", ha="center")
-# fig.text(0.17, row_top + h + 0.01, "y", ha="center")
 
 for n, (name, (x, y)) in enumerate(pts.items()):
     b = row_top - n * (h + gap)

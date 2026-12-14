@@ -1,3 +1,6 @@
+# Airfoil section overlays
+# Andrew Nery
+
 import numpy as np
 import matplotlib.pyplot as plt
 
