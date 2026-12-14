@@ -84,7 +84,8 @@ T_ex = [station["T"][1], station["T"][2]] # static, for properties
 P_ex = [station["P"][1], station["P"][2]]
 M_exit = [station["MACH"][1], station["MREL"][2]]
 
-perim_c = [2.3, 2.3] # perimeter/chord, assumed
+#perim_c = [2.3, 2.3] # perimeter/chord, assumed
+perim = [88.18e-3, 112.62e-3] # m, stator and rotor perimeter
 Tm = [1250.0, 1200.0] # allowable metal T [K]
 eta_c = [0.6, 0.6] # cooling efficiency, Fig 25
 t_tbc = [0.0, 0.0] # TBC thickness [m], 0 = none
@@ -141,7 +142,9 @@ for i in range(2):
     Re = rho_ex[i] * V_exit[i] * chord[i] / mu
     hg = 0.037 * Re**0.8 * Pr**(1.0/3.0) * kg / chord[i] # turbulent flat plate
     h_eff = hg / (1.0 + hg * t_tbc[i] / k_tbc[i]) # Eq 2, TBC
-    A = perim_c[i] * chord[i] * span[i]
+    A = perim[i] * span[i]
+    stator_perim = 88.18 # mm
+    rotor_perim = 112.62 # mm
 
     # Step 5: m* and coolant flow (Eqs 4, 6)
     mstar = eps / (eta_c[i] * (1.0 - eps))
