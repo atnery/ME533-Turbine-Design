@@ -1,3 +1,5 @@
+# Create csv output for two stage contra best design point
+
 import csv
 import numpy as np
 

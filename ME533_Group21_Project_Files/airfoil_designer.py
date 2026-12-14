@@ -1,3 +1,6 @@
+# Airfoil design tool
+# Andrew Nery
+
 import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.optimize import minimize_scalar
@@ -6,6 +9,7 @@ from matplotlib.widgets import TextBox
 from matplotlib.widgets import Button
 from datetime import datetime
 import json
+
 
 def airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, S2=None, S4=None, P2=None, P3=None):
     B1, B2, Bg, gamma = 90 - B1, 90 - B2, 90 - Bg, 90 - gamma # Convert to tangential angle convention

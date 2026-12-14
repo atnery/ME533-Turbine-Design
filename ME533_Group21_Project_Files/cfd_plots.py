@@ -1,3 +1,6 @@
+# CFD plots from ADS LEO
+# Andrew Nery
+
 import numpy as np
 import matplotlib.pyplot as plt
 import os
@@ -47,5 +50,16 @@ print("Difference = ", round(100 * (rotor_fine[:, 13].mean() - rotor[:, 13].mean
 print("STATOR fine mesh average y+ =", round(stator_fine[:, 13].mean(), 4))
 print("STATOR finest mesh average y+ =", round(stator[:, 13].mean(), 4))
 print("Difference = ", round(100 * (stator_fine[:, 13].mean() - stator[:, 13].mean()) / stator[:, 13].mean(), 3), "%")
+
+for name, x, data in (("STATOR", xs, stator), ("ROTOR", xr, rotor)):
+    p = data[:, 4]
+    dx = np.roll(x, -1) - x
+    pm = 0.5 * (p + np.roll(p, -1))
+    xm = 0.5 * (x + np.roll(x, -1))
+    F = np.sum(pm * dx)
+    centroid = np.sum(pm * xm * dx) / F
+    front = np.sum((pm * dx)[xm <= 0.5]) / F
+    print(f"\n{name} loading centroid = {centroid:.3f} x/bx")
+    print(f"{name} front-half loading share = {100 * front:.1f} %")
 
 plt.show()
