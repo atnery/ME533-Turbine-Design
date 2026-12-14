@@ -153,8 +153,8 @@ def ko_losses(V, G, F, B, E, loss_select):
 
     # ---- 2. Secondary loss --------------------------------------------
     if 2 in loss_select:
-        K3 = min((axialChord / height) ** 2, 1.6) # Ensures K3 stays less than 1.6 for very low aspect ratio blades (Eq. 17)
-        Ks = max(1 - K3 * (1 - Kp), 1.0) # Maximizes this coefficient to 1.0 for very low aspect ratio blades (Eq. 18)
+        K3 = (axialChord / height) ** 2 # Eq. 17
+        Ks = 1 - K3 * (1 - Kp) # Eq. 18
         AR = height / chord
         if AR < 2:
             fAR = (1 - 0.25 * np.sqrt(2 - AR)) / AR

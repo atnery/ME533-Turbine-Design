@@ -11,7 +11,6 @@
 import numpy as np
 from single_stage_u3 import single_stage_turbine, DEFAULT_GEOM_STATOR, DEFAULT_GEOM_ROTOR, DEFAULT_LOSSES, AN2_MAX_DEFAULT
 import matplotlib.pyplot as plt
-from design_point_picker import DesignPointPicker
 
 ### Chosen Design Point & Boundary Conditions
 
@@ -32,8 +31,8 @@ U_target = 500 # Target blade rotational speed, m/s
 ### Computations
 
 # Sweep ranges
-reac_vec = np.linspace(0.45, 0.7, 30) # Range of reaction values to sweep over
-phi_vec = np.linspace(0.6, 0.8, 11) # Range of stator flow coefficient values to sweep over
+reac_vec = np.linspace(0.4, 0.9, 30) # Range of reaction values to sweep over
+phi_vec = np.linspace(0.4, 0.9, 11) # Range of stator flow coefficient values to sweep over
 
 # Generate all design point combinations
 Reac, Phi = np.meshgrid(reac_vec, phi_vec)
@@ -59,14 +58,14 @@ output_names = [
     "lambda_s","lambda_r"
 ]
 
-# Preallocate storage
+# Preallocate storage for final data vector
 results = np.full((n_points, len(output_names)), np.nan)
 
 # Store full solution dictionaries separately
 solutions = []
 
 # Store corresponding design inputs
-design_points = np.column_stack((Reac.ravel(), Phi.ravel()))
+design_points = np.column_stack((Reac.ravel(), Phi.ravel())) # Array of (reaction, phi) pairs for every design point
 
 # Run sweep for all design points
 for k, (reac, phi) in enumerate(design_points):
@@ -81,7 +80,7 @@ for k, (reac, phi) in enumerate(design_points):
         phi=phi,
         debug=False,
         AN2_max=AN2_LIMIT
-    ) # Output vector from single_stage_turbine function, includes final sol dictionary as last element
+    ) # Output vector from single_stage_turbine function, includes final solution dictionary as last element
 
     # Store numerical outputs (exclude final sol dictionary)
     results[k, :] = output[:-1]
@@ -103,16 +102,18 @@ print(f"Completed {n_points} design points.")
 print(f"Solved designs (incl. AN^2-violating): {np.sum(np.isfinite(results[:, 0]))}")
 print(f"No-solution designs: {np.sum(~np.isfinite(results[:, 0]))}")
 
-# Classify the points. Designs that violate the A*N^2 limit are still computed (single_stage_turbine only flags them),
-# so: physics failure = no solution (NaN); AN2 violation = solved, but A*N^2 > limit at station 1, 2 or 3.
-valid_flat = np.isfinite(results[:, 0])                                   # solved (physics OK)
-AN2_all = np.column_stack([results_dict["AN2_1"], results_dict["AN2_2"], results_dict["AN2_3"]])
+# Classify points based on AN^2 limit and physics model convergence
+
+valid_flat = np.isfinite(results[:, 0])  # Finds all valid cases where single_stage solver converged
+AN2_all = np.column_stack([results_dict["AN2_1"], results_dict["AN2_2"], results_dict["AN2_3"]]) # Creates array of all AN^2 values at each station
+
+# Finals all valid cases where AN^2 limit is NOT met within simulation data at each station
 an2_only = valid_flat & (np.nanmax(np.where(np.isfinite(AN2_all), AN2_all, -np.inf), axis=1) > AN2_LIMIT)
-physics_fail = ~valid_flat
-feasible_flat = valid_flat & ~an2_only                                    # physics OK and within the A*N^2 limit
+physics_fail = ~valid_flat # Cases where there is no convergence
+feasible_flat = valid_flat & ~an2_only# Convergence and AN^2 limit met
 print(f"  Infeasible due to AN^2 limit: {an2_only.sum()}   Infeasible due to physics: {physics_fail.sum()}")
 
-# Efficiency Contour Plots
+# Efficiency Contour Plotting - Assisted by AI
 
 from matplotlib.colors import ListedColormap
 from matplotlib.patches import Patch
@@ -148,9 +149,7 @@ def shade_infeasible(ax):
     ax.pcolormesh(Reac, Phi, np.ma.masked_invalid(cat),
                   cmap=ListedColormap(["lightcoral"]), vmin=0, vmax=1,
                   shading="nearest", zorder=0)
-
     outline_an2(ax)
-
     ax.set_xlim(reac_vec.min(), reac_vec.max())
     ax.set_ylim(phi_vec.min(), phi_vec.max())
 
@@ -198,7 +197,7 @@ fig.legend(handles=infeasible_legend, loc="lower center", ncol=2, frameon=False)
 plt.tight_layout(rect=(0, 0.06, 1, 1))
 plt.show()
 
-valid = feasible_flat.reshape(Reac.shape)   # physics OK AND within the A*N^2 limit
+valid = feasible_flat.reshape(Reac.shape)   # Convergence AND within the AN^2 limit
 
 fig, ax = plt.subplots(figsize=(7, 5))
 
@@ -221,26 +220,27 @@ from CoolProp.CoolProp import PropsSI
 # Finding Optimal Point and Exporting to CSV
 
 valid = feasible_flat # Select only feasible designs (solved and within the A*N^2 limit)
-
 if not np.any(valid):
     raise ValueError("No feasible turbine designs found.")
 
+# Following section gives an option for design point selection: Either specific point or optimal eta_TT
+
 # Select the design point with the highest total-to-static efficiency (or any other metric you prefer)
 valid_indices = np.where(valid)[0]
-best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])] # Comment this out if picking target point
+# best_idx = valid_indices[np.argmax(results_dict["eta_tt"][valid])] # Comment this out if picking target point
 
 # Uncomment the following lines to select a design point closest to a target point in the design space
-# target_point = np.array([0.475, 0.70])
-# distances = np.linalg.norm(design_points[valid] - target_point, axis=1)
-# best_idx = valid_indices[np.argmin(distances)]
+target_point = np.array([0.475, 0.70])
+distances = np.linalg.norm(design_points[valid] - target_point, axis=1)
+best_idx = valid_indices[np.argmin(distances)]
 
 # ---------------------------------------------------------
 # Contour plots: Zweifel loading, stage loading and blade count
 # ---------------------------------------------------------
 
 # Limits drawn as dashed black contour lines on the maps (edit as needed)
-ZWEIFEL_LIMITS = (0.75, 1.25)   # acceptable Zweifel window, both rows
-PSI_LIMIT = 2.2                 # maximum stage loading, psi = dh0 / U^2
+ZWEIFEL_LIMITS = (0.75, 1.15)   # acceptable Zweifel window, both rows
+PSI_LIMIT = 2.4                # maximum stage loading, psi = dh0 / U^2
 BLADE_LIMIT = 80                # maximum blade count, both rows
 
 # Blade counts for every design point, computed the same way as the CSV export further down:
@@ -251,7 +251,6 @@ blades_s_all = np.ceil(2 * np.pi * r_mean / (chord_s_all * results_dict["sc_opt_
 blades_r_all = np.ceil(2 * np.pi * r_mean / (chord_r_all * results_dict["sc_opt_r"]))
 
 best_reac, best_phi = design_points[best_idx]   # selected design, marked with a star on every map
-
 
 def contour_panel(ax, values, title, label, limits=(), cmap="viridis"):
     """Filled contour of one quantity over reaction and flow coefficient (infeasible points are blank)."""
@@ -271,7 +270,6 @@ def contour_panel(ax, values, title, label, limits=(), cmap="viridis"):
     ax.set_xlabel("Degree of Reaction")
     ax.set_ylabel("Flow Coefficient ($V_x/U$)")
 
-
 # ---------------------------------------------------------
 # Contour plots: total losses for every meanline condition
 # ---------------------------------------------------------
@@ -280,19 +278,15 @@ def contour_panel(ax, values, title, label, limits=(), cmap="viridis"):
 # the stage-level loss is shown as 1 - eta_ts (what the best-point pick is based on).
 
 fig, loss_axes = plt.subplots(1, 3, figsize=(18, 5))
-
 contour_panel(loss_axes[0], results_dict["Y_s"], "Stator Total Loss Coefficient", "$Y_{stator}$ (KO total)",
               cmap="magma_r")
 contour_panel(loss_axes[1], results_dict["Y_r"], "Rotor Total Loss Coefficient", "$Y_{rotor}$ (KO total)",
               cmap="magma_r")
 contour_panel(loss_axes[2], 1 - results_dict["eta_ts"], "Stage Total-to-Static Loss", r"$1 - \eta_{ts}$",
               cmap="magma_r")
-
 plt.tight_layout()
 plt.show()
-
 fig, axes = plt.subplots(2, 3, figsize=(18, 9))
-
 contour_panel(axes[0, 0], results_dict["lambda_s"], "Stator Zweifel Loading", "Zweifel coefficient",
               limits=ZWEIFEL_LIMITS)
 contour_panel(axes[0, 1], results_dict["lambda_r"], "Rotor Zweifel Loading", "Zweifel coefficient",
@@ -321,29 +315,7 @@ axes[1, 2].set_ylabel("Flow Coefficient ($V_x/U$)")
 
 print(f"Points meeting all limits: {int(meets_all.sum())} of {n_points}")
 
-# Inputs the point picker needs to re-run and export any design you click on
-design_cfg = dict(
-    T01=T01, P01=P01, PR=PR,
-    mdot_core=mdot_core, mdot_cool_s=mdot_cool_s, mdot_cool_r=mdot_cool_r,
-    r_mean=r_mean, U_target=U_target, AN2_limit=AN2_LIMIT,
-    geom_s=DEFAULT_GEOM_STATOR, geom_r=DEFAULT_GEOM_ROTOR, loss_select=DEFAULT_LOSSES,
-    output_names=output_names,
-)
-
-# Optional: (reaction, phi) points to export and draw as soon as the figure opens (exact values, not grid-snapped).
-# You can also click any panel, or type points into the box under the figure at any time.
-POINTS_OF_INTEREST = []          # e.g. [(0.45, 0.50), (0.60, 0.40)]
-
-# Geometry options for every point you pick (what each combination does: table at the top of design_point_picker.py)
-CONVERGE_GEOMETRY = True         # 1. feed the airfoil's t_max/c, ax/c, te/o back into the meanline until they agree
-MINIMIZE_LOSS = False             # 2. search for the lowest-loss blade geometry (KO Y_s and Y_r, 50/50)
-
-plt.tight_layout(rect=(0, 0.05, 1, 0.97))   # leave room for the point entry box (done before the box is added)
-
-# Click any panel (or type a point): runs the meanline <-> airfoil geometry convergence loop and, once converged,
-# writes that design's CSV to "single stage design points" and opens its blades
-picker = DesignPointPicker(fig, list(axes.ravel()), Reac, Phi, feasible_flat, design_cfg,
-                           points=POINTS_OF_INTEREST, converge=CONVERGE_GEOMETRY, minimize_loss=MINIMIZE_LOSS)
+plt.tight_layout()
 plt.show()   # close the figure windows to continue to the best-design export below
 
 # Recover the selected design
@@ -462,6 +434,7 @@ Wrel = [
     best["M3R"] * a[2]
 ]
 
+# Relative velocity angles
 beta = [
     0,
     best["beta2"],
@@ -483,18 +456,21 @@ height = [h1, h2, h3]
 # Mean, hub and tip diameters
 Dmean = [2*(rh1 + rt1)/2, 2*(rh2 + rt2)/2, 2*(rh3 + rt3)/2]
 
+# Hub diameter along flow path
 Dhub = [
     2*rh1,
     2*rh2,
     2*rh3
 ]
 
+# Diameter of tip along turbine flow path
 Dtip = [
     2*rt1,
     2*rt2,
     2*rt3
 ]
 
+# Hub-tip ratios
 hub_tip = [
     rh1 / rt1,
     rh2 / rt2,
@@ -505,7 +481,6 @@ AN2 = [best["AN2_1"], best["AN2_2"], best["AN2_3"]]
 
 pitch = [chord_s*sc_opt_s,chord_r*sc_opt_r]
 BLADES = [np.ceil(2 * np.pi * r_mean / pitch[0]), np.ceil(2 * np.pi * r_mean / pitch[1])]
-
 
 
 # ---------------------------------------------------------
