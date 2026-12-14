@@ -90,7 +90,7 @@ def ko_losses(V, G, F, B, E, loss_select):
     # ---- Mach numbers -------------------------------------------------
     M_in = in_speed / aIn
     M_out = out_speed / aOut
-    M_out_sub = min(M_out, 1.0) # Corrections held at M2 = 1 for supersonic exit, used in Kp computation
+    M_out_sub = min(M_out, 1.0) # Corrections held at M2 = 1 for supersonic exit, used in K1 computation (K1 ultimately informs Kp)
 
     # ---- Reynolds number correction -----------------------------------
     Re = rhoOut * out_speed * chord / muOut
@@ -106,7 +106,7 @@ def ko_losses(V, G, F, B, E, loss_select):
         K1 = 1.0
     else:
         K1 = 1 - 1.25 * (M_out_sub - 0.2)
-    K2 = min(M_in / M_out_sub, 1.0) ** 2
+    K2 = min(M_in / M_out_sub, 1.0) ** 2 # Minimum value used to prevent out-of-bound K2 value
     Kp = 1 - K2 * (1 - K1) # M_out_sub used to prevent negative coefficient for profile loss
 
     # Supersonic exit correction
@@ -136,7 +136,7 @@ def ko_losses(V, G, F, B, E, loss_select):
         else:
            # fHub = 1 + 3.6491 * max(0.7723 - rh_rt, 0.0) ** 1.6809
            fHub = 1
-        shockTerm = 0.75 * max(fHub * M_in - 0.40, 0.0) ** 1.75
+        shockTerm = 0.75 * max(fHub * min(M_in,1.2) - 0.40, 0.0) ** 1.75 # To account for a max inlet mach number of 1.2 for endwall shock losses
         if shockTerm > 0:
             qIn = in_p0 - in_p
             qOut = out_p0 - out_p
@@ -153,8 +153,8 @@ def ko_losses(V, G, F, B, E, loss_select):
 
     # ---- 2. Secondary loss --------------------------------------------
     if 2 in loss_select:
-        K3 = (axialChord / height) ** 2
-        Ks = 1 - K3 * (1 - Kp)
+        K3 = min((axialChord / height) ** 2, 1.6) # Ensures K3 stays less than 1.6 for very low aspect ratio blades (Eq. 17)
+        Ks = max(1 - K3 * (1 - Kp), 1.0) # Maximizes this coefficient to 1.0 for very low aspect ratio blades (Eq. 18)
         AR = height / chord
         if AR < 2:
             fAR = (1 - 0.25 * np.sqrt(2 - AR)) / AR
