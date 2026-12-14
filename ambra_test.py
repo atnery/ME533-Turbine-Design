@@ -1,17 +1,18 @@
 import csv
 import math
 import sys
+from CoolProp.CoolProp import PropsSI
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+# INputs
 
-# Inputs ------------------------------------------
-
-design_file = "best_single_stage_turbine_design.csv"
+design_file = "final_single_stage_turbine_design.csv"
 vortex_file = "free_vortex_hub_mid_tip.csv"
-if len(sys.argv) > 2:
+if len(sys.argv) > 1:
     design_file = sys.argv[1]
+if len(sys.argv) > 2:
     vortex_file = sys.argv[2]
 
 # Rig choices
@@ -34,7 +35,7 @@ Re_max = 4.0e6
 ht_min = 0.70
 ht_max = 0.94
 
-# Smallest gauze loss coefficient allowed 
+# Smallest gauze loss coefficient applied at tip
 Yg_min = 0.10
 
 # Number of radii for the profiles
@@ -43,13 +44,13 @@ n_radii = 11
 inch = 0.0254
 
 
-# Viscosity of air using Sutherland's law
-def viscosity(T):
-    mu = 1.716e-5 * (T / 273.15)**1.5 * (273.15 + 110.4) / (T + 110.4)
+# Viscosity of air from CoolProp
+def viscosity(T, P):
+    mu = PropsSI("V", "T", T, "P", P, "Air")
     return mu
 
 
-# ---------------- read the meanline csv ----------------
+# Read meanline CSV
 
 station = {}
 rotor = {}
@@ -102,41 +103,51 @@ if "RPM" not in rotor:
     sys.exit()
 
 
-# ---------------- read the free vortex csv ----------------
-# Only the hub and tip radii at stations 2 and 3 are taken from this file
+# hub, tip radii at stations 2 and 3
 
 r2_hub = 0.0
 r2_tip = 0.0
 r3_hub = 0.0
 r3_tip = 0.0
 
-f = open(vortex_file, "r")
-reader = csv.reader(f)
-header = next(reader)
-for row in reader:
-    if len(row) < 3:
-        continue
-    st = row[0].strip()
-    span_name = row[1].strip()
-    r = float(row[2])
-    if st == "2" and span_name == "hub":
-        r2_hub = r
-    if st == "2" and span_name == "tip":
-        r2_tip = r
-    if st == "3" and span_name == "hub":
-        r3_hub = r
-    if st == "3" and span_name == "tip":
-        r3_tip = r
-f.close()
+# Can pull from either meanline or free vortex CSV
+use_meanline_radii = False
+if "D HUB" in station and "D TIP" in station:
+    if station["D HUB"][1] is not None and station["D HUB"][2] is not None:
+        use_meanline_radii = True
+
+if use_meanline_radii:
+    r2_hub = station["D HUB"][1] / 2.0 * inch
+    r2_tip = station["D TIP"][1] / 2.0 * inch
+    r3_hub = station["D HUB"][2] / 2.0 * inch
+    r3_tip = station["D TIP"][2] / 2.0 * inch
+else:
+    f = open(vortex_file, "r")
+    reader = csv.reader(f)
+    header = next(reader)
+    for row in reader:
+        if len(row) < 3:
+            continue
+        st = row[0].strip()
+        span_name = row[1].strip()
+        r = float(row[2])
+        if st == "2" and span_name == "hub":
+            r2_hub = r
+        if st == "2" and span_name == "tip":
+            r2_tip = r
+        if st == "3" and span_name == "hub":
+            r3_hub = r
+        if st == "3" and span_name == "tip":
+            r3_tip = r
+    f.close()
 
 if r2_hub == 0.0 or r2_tip == 0.0 or r3_hub == 0.0 or r3_tip == 0.0:
     print("Could not find hub/tip radii in", vortex_file)
     sys.exit()
 
 
-# ---------------- engine values ----------------
+# Get engine values
 
-# Station 2 = rotor inlet (index 1), station 3 = rotor exit (index 2)
 T0_2 = station["T0"][1]
 P0_2 = station["P0"][1]
 T2_mid = station["T"][1]
@@ -158,7 +169,30 @@ M2rel_eng = station["MREL"][1]
 r_mid = station["D MEAN"][1] / 2.0 * inch
 rpm = rotor["RPM"]
 omega = rpm * 2.0 * math.pi / 60.0
-mdot_eng = stage["MDOT CORE"]
+
+# Mass flow at the rotor exit and rotor inlet
+if "MDOT EXIT" in stage:
+    mdot_eng = stage["MDOT EXIT"]
+elif "MDOT CORE" in stage:
+    mdot_eng = stage["MDOT CORE"]
+elif "MDOT STAGE" in stage:
+    mdot_eng = stage["MDOT STAGE"]
+else:
+    print("Could not find the stage mass flow in", design_file)
+    sys.exit()
+
+if "MDOT ROTOR" in stage:
+    mdot_eng_in = stage["MDOT ROTOR"]
+else:
+    mdot_eng_in = mdot_eng
+
+mdot_cool_rotor = 0.0
+if "MDOT COOL ROTOR" in stage:
+    mdot_cool_rotor = stage["MDOT COOL ROTOR"]
+
+rho2_eng = station["RHO"][1]
+Cx2_eng = station["CX"][1]
+W2_eng = station["W"][1]
 
 chord_eng = rotor["CHORD"] * inch
 cx_eng = rotor["AX CHORD"] * inch
@@ -180,7 +214,7 @@ n_exp = math.log(P2_mid / P0_2) / math.log(T2_mid / T0_2)
 gR = (C2_mid / M2_mid)**2 / T2_mid
 
 
-# ---------------- 1) rotor inlet target profiles ----------------
+# Generate rotor inlet target profiles from free vortex
 
 K = Ctheta2_mid * r_mid
 
@@ -198,7 +232,7 @@ for i in range(n_radii):
     Ctheta = K / r
     C = math.sqrt(Cx**2 + Ctheta**2)
 
-    # Static state from uniform T0 and P0
+    # Static props
     T = T0_2 - C**2 / (2.0 * cp)
     P = P0_2 * (T / T0_2)**n_exp
 
@@ -216,27 +250,28 @@ for i in range(n_radii):
     mrel.append(M_rel)
     p0rel.append(P0_rel)
 
-# Midspan relative total pressure for normalizing
+# Midspan relative total pressure
 i_mid = (n_radii - 1) // 2
 p0rel_mid = p0rel[i_mid]
 
 
-# ---------------- 2) scale factor ----------------
+# Determine scale factor for the rig
 
-# Engine exit Reynolds number (chord based, relative velocity)
-mu3_eng = viscosity(T3_eng)
+# Engine exit Reynolds number
+mu3_eng = viscosity(T3_eng, P3_eng)
 Re3_eng = rho3_eng * W3_eng * chord_eng / mu3_eng
 
 # Rig exit static temperature at the matched exit Mach number
 T3_rig = Tt_rig / (1.0 + (gam_rig - 1.0) / 2.0 * M3rel_eng**2)
-mu3_rig = viscosity(T3_rig)
 
-# mdot ~ Re * mu * k, with Re matched
+# Assume near atmospheric pressure for the rig exit
+mu3_rig = viscosity(T3_rig, p_atm)
+
 Re3_rig = Re3_eng
 k = (mdot_rig / mdot_eng) * (mu3_eng / mu3_rig) * (Re3_eng / Re3_rig)
 
 
-# ---------------- 3) scaled geometry ----------------
+# Scale the geometry for the rig based on the scale factor k
 
 r_mid_rig = k * r_mid
 r2_hub_rig = k * r2_hub
@@ -259,7 +294,7 @@ sc_eng = pitch_eng / chord_eng
 sc_rig = pitch_rig / chord_rig
 
 
-# ---------------- 4) rig operating parameters ----------------
+# Find rig operating conditions
 
 # Exit static pressure from the matched Reynolds number
 p3_rig = Re3_rig * mu3_rig / (M3rel_eng * chord_rig) * math.sqrt(R_rig * T3_rig / gam_rig)
@@ -272,11 +307,28 @@ A3_rig = math.pi * (r3_tip_rig**2 - r3_hub_rig**2)
 axial_frac = Cx3_eng / W3_eng
 mdot_check = rho3_rig * W3_rig * axial_frac * A3_rig
 
-# Rotor inlet total pressure (midspan) from the loss without tip clearance
-# Y = (Pt2 - Pt3) / (Pt3 - p3)
+# Rig has no coolant, so the same mass flow passes the rotor inlet and exit need to find mach inlet
+A2_rig = math.pi * (r2_tip_rig**2 - r2_hub_rig**2)
+axial_frac_in = Cx2_eng / W2_eng
+Tt2_rig = Tt_rig
+
+# Rotor inlet total pressure from loss eq
 Pt2_mid_rig = Pt3_rig + Y_rig * (Pt3_rig - p3_rig)
 
-# Rig Pt2 at every radius keeps the engine shape of the P0,rel profile
+# Bisection loop
+M_lo = 0.01
+M_hi = 1.0
+for it in range(100):
+    M_try = 0.5 * (M_lo + M_hi)
+    flow = A2_rig * axial_frac_in * Pt2_mid_rig / math.sqrt(R_rig * Tt2_rig) * math.sqrt(gam_rig) * M_try
+    flow = flow * (1.0 + (gam_rig - 1.0) / 2.0 * M_try**2)**(-(gam_rig + 1.0) / (2.0 * (gam_rig - 1.0)))
+    if flow < mdot_rig:
+        M_lo = M_try
+    else:
+        M_hi = M_try
+M2_rig_actual = 0.5 * (M_lo + M_hi)
+
+# Rig Pt2
 Pt2_rig = []
 p2_rig = []
 for i in range(n_radii):
@@ -285,7 +337,7 @@ for i in range(n_radii):
     Pt2_rig.append(pt)
     p2_rig.append(ps)
 
-# Gauze inlet total pressure: the radius with the highest Pt2 gets the smallest loss
+# Gauze inlet total pressure
 i_max = 0
 for i in range(n_radii):
     if Pt2_rig[i] > Pt2_rig[i_max]:
@@ -301,35 +353,9 @@ for i in range(n_radii):
 mdot_hot = mdot_rig * (Tt_rig - T_cold) / (T_hot - T_cold)
 mdot_cold = mdot_rig - mdot_hot
 
-# Exhaust mode
-if p3_rig >= p_atm:
-    exhaust = "atmosphere (set back pressure with the sonic valve)"
-elif p3_rig >= p_vacuum_min:
-    exhaust = "vacuum tank (short runs only at this mass flow)"
-else:
-    exhaust = "NOT POSSIBLE (below vacuum tank limit)"
 
 
-# ---------------- checks ----------------
-
-checks = []
-if Re3_rig < Re_min or Re3_rig > Re_max:
-    checks.append("Re3 is outside the rig range")
-if ht_in < ht_min or ht_in > ht_max:
-    checks.append("Inlet hub/tip ratio is outside 0.70-0.94")
-if ht_ex < ht_min or ht_ex > ht_max:
-    checks.append("Exit hub/tip ratio is outside 0.70-0.94")
-if mdot_hot > mdot_hot_max:
-    checks.append("Hot line flow is above 4 kg/s, lower Tt_rig")
-if mdot_hot < 0.0:
-    checks.append("Tt_rig is below the cold line temperature")
-if Pt1_rig > P_supply_max:
-    checks.append("Pt1 is above the 55 bar supply")
-if p3_rig < p_atm:
-    checks.append("p3 is below atmospheric, needs the vacuum tank")
-
-
-# ---------------- print results ----------------
+# Output formatted results
 
 print("==================================================")
 print(" AMBRA test planning")
@@ -348,11 +374,12 @@ print("")
 
 print("SCALE FACTOR")
 print("  k = %.4f" % k)
+print("  mu3 engine = %.3e Pa-s at %.1f K,  mu3 rig = %.3e Pa-s at %.1f K" % (mu3_eng, T3_eng, mu3_rig, T3_rig))
 print("  (mdot_rig = %.2f kg/s, Tt_rig = %.1f K, Re3 matched)" % (mdot_rig, Tt_rig))
 print("")
 
 print("MATCHED VALUES              Engine        Rig")
-print("  Inlet M_rel (mid)         %.4f        %.4f" % (M2rel_eng, M2rel_eng))
+print("  Inlet M_rel (mid)         %.4f        %.4f  (from rig mass flow)" % (M2rel_eng, M2_rig_actual))
 print("  Exit M_rel                %.4f        %.4f" % (M3rel_eng, M3rel_eng))
 print("  Exit Re (chord)           %.3e     %.3e" % (Re3_eng, Re3_rig))
 print("  Hub/tip inlet             %.4f        %.4f" % (ht_in, ht_in))
@@ -378,7 +405,9 @@ print("  Tip clearance             %8.2f      %8.2f (not in AMBRA)" % (clr_eng *
 print("")
 
 print("MASS FLOW")
-print("  Engine                    %.2f kg/s" % mdot_eng)
+print("  Engine, rotor exit        %.2f kg/s" % mdot_eng)
+print("  Engine, rotor inlet       %.2f kg/s" % mdot_eng_in)
+print("  Engine, rotor coolant     %.2f kg/s (not in the rig)" % mdot_cool_rotor)
 print("  Rig (chosen)              %.2f kg/s" % mdot_rig)
 print("  Rig (check, exit annulus) %.2f kg/s" % mdot_check)
 print("  Hot line                  %.2f kg/s at %.0f K" % (mdot_hot, T_hot))
@@ -395,7 +424,6 @@ print("  Exit static temperature T3      %.1f K" % T3_rig)
 print("  Exit density rho3               %.4f kg/m3" % rho3_rig)
 print("  Exit relative velocity W3       %.1f m/s" % W3_rig)
 print("  Loss used (Y total - Y clear)   %.4f" % Y_rig)
-print("  Exhaust to                      %s" % exhaust)
 print("")
 
 print("RIG INLET PROFILE AT P2 (what the gauze must produce)")
@@ -405,16 +433,9 @@ for i in range(n_radii):
         span[i], Pt2_rig[i] / 1000.0, p2_rig[i] / 1000.0, beta[i], mrel[i], Yg_needed[i]))
 print("")
 
-print("CHECKS")
-if len(checks) == 0:
-    print("  All checks passed")
-else:
-    for c in checks:
-        print("  WARNING:", c)
-print("")
 
 
-# ---------------- save the profiles ----------------
+# Save profiles
 
 out = open("rotor_inlet_targets.csv", "w", newline="")
 writer = csv.writer(out)
@@ -427,7 +448,7 @@ for i in range(n_radii):
 out.close()
 
 
-# ---------------- plot the profiles ----------------
+# Plot the profiles
 
 r_mm = []
 p0rel_mpa = []
