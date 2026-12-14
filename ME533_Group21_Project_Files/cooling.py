@@ -141,7 +141,7 @@ for i in range(2):
     # Step 6: coolant exit T
     Tce = Tci + eta_c[i] * (Tm[i] - Tci)
 
-    # Step 7: Hartsel loss, goes over the 7 regions
+    # Step 7: Hartsel loss fuonction, goes over the 7 regions
     m_main = mdot
     T0row = T01
     if i == 1:
