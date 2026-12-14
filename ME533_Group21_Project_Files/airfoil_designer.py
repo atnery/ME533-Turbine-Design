@@ -104,7 +104,7 @@ s, c = 19, 25
 gamma = 30
 R1, dB1 = 2, 50
 R2, dB2 = 0.4, 2
-pts = {}#{"S4": [0.75, 0.25]}# {"S2": [0.7665, 1.8885], "S4": [1.7436, 0.2564], "P2": [0.7983, 1.2062]} # "P3": [1.5, 0.5],  
+pts = {}
 
 profile, params, points = airfoil(B1, B2, Bg, s, c, gamma, R1, dB1, R2, dB2, **pts)
 
@@ -334,8 +334,6 @@ for n, (arg, (label, val)) in enumerate(inputs.items()):
 
 point_boxes = {}
 row_top = bottom - 2 * (h + gap)
-# fig.text(0.12, row_top + h + 0.01, "x", ha="center")
-# fig.text(0.17, row_top + h + 0.01, "y", ha="center")
 
 for n, (name, (x, y)) in enumerate(pts.items()):
     b = row_top - n * (h + gap)

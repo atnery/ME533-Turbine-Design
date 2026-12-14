@@ -1,14 +1,13 @@
 import csv
 import numpy as np
 
-M2IN = 1 / 0.0254  # m -> in
+M2IN = 1 / 0.0254
 
 def ff(x, d, w=12):
-    """Fixed-point format with d decimals. NaN prints as a dash."""
     if x is None or not np.isfinite(x):
         return "-".rjust(w) if w else ""
     if round(x, d) == 0:
-        x = 0.0  # avoid "-0.00"
+        x = 0.0
     return f"{x:{w}.{d}f}"
 
 def build_tables(rep):
@@ -32,7 +31,7 @@ def build_tables(rep):
 
     chord = np.array(rw["chord"])
     pitch = np.array(rw["s_c"]) * chord
-    Y = np.array(rw["Y"])  # rows: stator/r1/r2; cols: total, profile, secondary, clearance, TE, shock
+    Y = np.array(rw["Y"])
     rows = [
         ("H INLET", "IN", np.array(rw["h_in"]) * M2IN, 3), ("H EXIT", "IN", np.array(rw["h_out"]) * M2IN, 3),
         ("CHORD", "IN", chord * M2IN, 3), ("AX CHORD", "IN", np.array(rw["ax_chord"]) * M2IN, 3),
