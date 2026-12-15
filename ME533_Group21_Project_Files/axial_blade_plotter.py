@@ -91,7 +91,7 @@ def plot_axial_view(path, gap_frac=0.25, save=None, show=True):
     # Dashed meanline radius through each blade row (only as long as that row's axial chord)
     ax.plot([x0, x1], [rm_s] * 2, "--", color="red", lw=1.6, zorder=4,
             label=f"Stator meanline radius = {rm_s:.1f} mm")
-    ax.plot([x2, x3], [rm_r] * 2, "--", color="green", lw=1.6, zorder=4,
+    ax.plot([x2, x3], [(rh[1] + rt[1]) / 2, (rh[2] + rt[2]) / 2], "--", color="green", lw=1.6, zorder=4,
             label=f"Rotor meanline radius = {rm_r:.1f} mm")
 
     # Blade height dimension lines (double-headed arrows) at stations 1, 2, 3.
